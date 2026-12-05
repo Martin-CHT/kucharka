@@ -12,12 +12,17 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="model.js"></script>
   <script defer src="sync.js"></script>
+  <script defer src="profiles.js"></script>
   <script defer src="views.js"></script>
+  <script defer src="access.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Přejít k obsahu</a>
-  <div class="shell">
+  <main class="entry-shell" id="entryStage" aria-labelledby="entryTitle">
+    <p>Otevírám kuchařku…</p>
+  </main>
+  <div class="shell" hidden>
     <aside class="sidebar" aria-label="Navigace kuchařky">
       <button class="brand" type="button" data-action="home">
         <span class="brand-mark" aria-hidden="true">✳︎</span>
@@ -26,7 +31,7 @@
       <button type="button" class="button primary side-create" data-action="new"><span aria-hidden="true">＋</span> Nový recept</button>
       <nav id="navigation" aria-label="Složky a štítky"></nav>
       <div class="sidebar-bottom">
-        <button type="button" class="nav-button" data-action="settings"><span aria-hidden="true">⚙</span> Nastavení</button>
+        <button type="button" class="nav-button" data-action="settings" aria-label="Nastavení" aria-describedby="sidebarProfile"><span aria-hidden="true">⚙</span><span>Nastavení<small id="sidebarProfile"></small></span></button>
       </div>
     </aside>
     <div class="workspace">
@@ -38,7 +43,7 @@
         <div class="toolbar">
           <button type="button" class="button secondary" data-action="import"><span class="action-icon" aria-hidden="true">✦</span> <span>Import přes AI</span></button>
           <button type="button" class="button secondary" data-action="export"><span class="action-icon" aria-hidden="true">↓</span> <span>PDF</span></button>
-          <button type="button" class="button plain mobile-settings" data-action="settings" aria-label="Nastavení">⚙</button>
+          <button type="button" class="button plain mobile-settings" data-action="settings" aria-label="Nastavení">Profil</button>
         </div>
       </header>
       <main id="main" tabindex="-1">

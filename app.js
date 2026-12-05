@@ -1,20 +1,24 @@
 (() => {
   'use strict';
   const M = window.CookModel, S = window.CookSync, V = window.CookViews, E = M.escape;
+  const P = window.CookProfiles, A = window.CookAccess;
   const $ = (selector, root = document) => root.querySelector(selector);
   const all = (selector, root = document) => [...root.querySelectorAll(selector)];
   const configKey = 'moje-kucharka.config.v1';
   const sessionKey = 'moje-kucharka.session.v1';
   const grantKey = 'moje-kucharka.grant.v1';
+  const linkKey = 'moje-kucharka.odkaz.v2';
   const localScope = 'místní';
+  const setupKey = 'moje-kucharka.propojeni.v2';
   const defaultFilter = () => ({ category: '', tag: '', query: '', mode: 'all', sort: 'recent' });
   const state = {
     endpoint: '', session: null, api: null, store: null, mode: 'library', id: '', editor: null, filter: defaultFilter(),
     dialog: '', media: new Map(), objectUrls: new Set(), mediaQueue: [], activeMedia: 0, progress: null, renderedRecipe: '',
-    setup: null, importText: '', busy: false
+    setup: null, importText: '', busy: false, profiles: [], profile: null, vault: null,
+    entry: 'start', suggested: '', legacy: false, entering: false
   };
   const labels = {
-    local: 'Místní kuchařka', idle: 'Připojuji', pending: 'Čeká na odeslání', saving: 'Ukládám do Googlu',
+    local: 'V tomto zařízení', idle: 'Připojuji', pending: 'Čeká na odeslání', saving: 'Ukládám do Googlu',
     saved: 'Uloženo v Googlu', offline: 'Čeká na spojení', auth: 'Přihlášení vypršelo', conflict: 'Střet změn', 'storage-error': 'Chyba místního uložení'
   };
   const limit = 12 * 1024 * 1024;
@@ -32,13 +36,16 @@
   }
 
   function status(message) {
-    const node = $('#dialogStatus');
-    if (node) node.textContent = message;
+    const node = $('#dialogStatus') || (!$('#entryStage').hidden && $('#entryStatus'));
+    if (node) {
+      node.textContent = message;
+      if (node.classList.contains('form-message')) node.hidden = !message;
+    }
     else if (message) toast(message);
   }
 
   function fail(error) {
-    if (error?.code === 'AUTH' && state.api) {
+    if (error?.code === 'AUTH' && state.api && state.store) {
       state.store.authExpired = true;
       state.store.setStatus('auth', 'Přihlas se znovu. Rozpracované změny zůstávají v prohlížeči.');
     }
@@ -83,6 +90,7 @@
   }
 
   function renderNav(items = recipes(), settings = book()) {
+    $('#sidebarProfile').textContent = state.profile?.name || 'Ukázka';
     $('#brandName').textContent = settings.title;
     document.title = settings.title;
     $('#navigation').innerHTML = V.navigation(settings, items, state.filter);
@@ -127,26 +135,65 @@
     if (focus) main.focus({ preventScroll: true });
   }
 
-  async function useStore(api = null) {
-    if (state.store) state.store.close();
-    if (state.api && state.api !== api) state.api.closeRelay();
+  function clearBook() {
+    state.store?.close();
+    state.api?.closeRelay();
     for (const url of state.objectUrls) URL.revokeObjectURL(url);
     state.media.clear();
     state.objectUrls.clear();
-    if (api !== state.api) state.setup = null;
-    state.api = api;
-    state.mode = 'library';
+    state.store = null;
+    state.api = null;
+    state.setup = null;
     state.id = '';
     state.editor = null;
+    state.progress = null;
+    state.mode = 'library';
+    $('#main').replaceChildren();
+    $('#navigation').replaceChildren();
+  }
+
+  async function useStore(api = null, profile = null, raw = '') {
+    clearBook();
+    state.api = api;
+    state.profile = profile;
+    state.vault = raw;
     state.filter = defaultFilter();
-    const store = new S.Store(api ? 'google:' + api.url : localScope, api);
+    const scope = api ? 'google:' + api.url : raw ? P.scope(profile.id) : 'ukazka:v2';
+    const store = new S.Store(scope, api, raw ? P.reader(raw) : S.ledger);
     state.store = store;
     store.addEventListener('change', () => { if (state.store === store) onStoreChange(); });
     store.addEventListener('status', () => { if (state.store === store) renderStatus(); });
-    await store.init(api ? null : M.demo());
+    const seed = api ? null : !profile ? M.demo() : profile.legacy && state.legacy ? await S.ledger(localScope) : null;
+    await store.init(seed);
+    $('#entryStage').hidden = true;
+    $('#entryStage').replaceChildren();
+    $('.shell').hidden = false;
+    $('.skip').href = '#main';
     renderNav();
-    renderPage();
+    renderPage(true);
     renderStatus();
+    window.scrollTo(0, 0);
+  }
+
+  async function openEntry(mode = 'start', selected = null) {
+    closeDialog();
+    if (state.store) {
+      await state.store.writes;
+      clearBook();
+      state.profile = null;
+      state.vault = null;
+    }
+    state.profiles = await P.rows();
+    state.entry = mode;
+    const hint = state.suggested || state.endpoint;
+    const legacy = state.legacy && !state.profiles.some(profile => profile.legacy);
+    $('.shell').hidden = true;
+    $('#entryStage').hidden = false;
+    $('.skip').href = '#entryTitle';
+    $('#entryStage').innerHTML = A.entry(mode, { profiles: state.profiles, selected, online: hint, legacy });
+    document.title = 'Moje kuchařka';
+    $('#entryTitle').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   }
 
   function goLibrary(reset = false) {
@@ -259,14 +306,23 @@
   }
 
   async function openSettings() {
-    const display = state.store?.authExpired ? '' : state.session?.display;
-    showDialog('settings', V.settings(book(), { url: state.endpoint, display, groqText: groqText() }));
-    if (state.api && display) {
+    const api = state.api;
+    const expired = Boolean(state.store?.authExpired);
+    const latest = api && !expired ? api.info : null;
+    showDialog('settings', A.settings(book(), {
+      name: state.session?.display || state.profile?.name, cloud: Boolean(api), expired,
+      canChange: api ? Boolean(latest?.passwordChange && !expired) : Boolean(state.vault),
+      groqText: groqText()
+    }));
+    if (api && !expired) {
       try {
-        const api = state.api;
         const setup = await api.request('settings');
         if (state.api === api) state.setup = setup;
-        if (state.dialog === 'settings') $('#groqState').textContent = groqText();
+        if (state.dialog === 'settings' && state.api === api) {
+          $('#groqState').textContent = groqText();
+          const button = $('#cloudPassword');
+          if (button) button.hidden = !api.info?.passwordChange;
+        }
       } catch (error) {
         if (state.dialog === 'settings') fail(error);
       }
@@ -290,62 +346,103 @@
       ${details}<div class="actions">${state.api && !store.authExpired ? V.button('sync-now', 'Synchronizovat', 'secondary') : ''}${V.button('settings', 'Nastavení', 'plain')}</div>`));
   }
 
-  async function applyEndpoint(value) {
-    const url = S.endpoint(value);
-    if (!url) throw new Error('Zadej adresu nasazeného Google Apps Scriptu končící /exec.');
-    if (state.endpoint === url) return url;
-    localStorage.setItem(configKey, JSON.stringify({ endpoint: url }));
-    state.endpoint = url;
-    if (state.session && state.session.url !== url) {
-      const previous = state.api;
-      sessionStorage.removeItem(sessionKey);
-      state.session = null;
-      await useStore();
-      previous?.request('logout').catch(() => {});
-    }
-    return url;
+  function linkEndpoint(value) {
+    const direct = S.endpoint(value);
+    if (direct) return direct;
+    try {
+      return S.endpoint(new URLSearchParams(new URL(value.trim()).hash.slice(1)).get('kucharka') || '');
+    } catch { return ''; }
   }
 
-  async function testConnection() {
-    const input = $('[name="endpoint"]');
-    const url = S.endpoint(input?.value || state.endpoint);
-    if (!url) throw new Error('Zadej platnou adresu /exec.');
-    status('Ověřuji spojení…');
+  function siteAddress() {
+    if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+      throw new Error('Pro připojení Google Disku otevři kuchařku na její webové adrese. Kuchařku v tomto zařízení můžeš používat hned.');
+    }
+    return location.origin + location.pathname;
+  }
+
+  function addressKey(value) {
+    const parsed = new URL(value);
+    return parsed.origin + parsed.pathname.replace(/\/index\.html$/, '/').replace(/\/$/, '');
+  }
+
+  async function securePage(mode, options = {}) {
+    const site = siteAddress();
+    const url = S.endpoint(options.url || state.endpoint || state.suggested);
+    if (!url) throw new Error('Vlož celý odkaz ke kuchařce nebo adresu, kterou ti ukázal Google.');
+    if (state.entering) return;
+    state.entering = true;
     const api = state.api?.url === url ? state.api : new S.Connection(url);
+    status('Otevírám přihlášení…');
     try {
-      const data = await api.open();
-      status('Server odpovídá. Adresa kuchařky v Apps Scriptu je ' + data.site);
+      const info = await api.open();
+      if (addressKey(site) !== addressKey(info.site)) throw new Error('Odkaz patří k jiné webové adrese. Otevři správný odkaz z původní kuchařky.');
+      const { verifier, challenge } = await S.newChallenge();
+      const profile = options.profile || state.profile;
+      const params = new URLSearchParams({ view: mode, challenge });
+      if (profile?.name) params.set('name', profile.cloudName || profile.name);
+      let hash = '';
+      if (info.needsSetup) {
+        const setup = readStorage(localStorage, setupKey);
+        if (!setup || addressKey(setup.site) !== addressKey(site) || setup.expires < Date.now()) {
+          throw new Error('Pro první propojení se vrať do karty, ve které sis zkopíroval připravený kód.');
+        }
+        params.set('view', 'activate');
+        if (profile?.name) params.set('name', profile.name);
+        hash = '#kod=' + setup.verifier;
+      }
+      sessionStorage.setItem(grantKey, JSON.stringify({
+        verifier, url, profile: profile?.id || '', transfer: Boolean(options.transfer), activated: Boolean(info.needsSetup)
+      }));
+      location.assign(url + '?' + params + hash);
     } finally {
       if (api !== state.api) api.closeRelay();
+      state.entering = false;
     }
   }
 
-  async function securePage(mode) {
-    const input = $('[name="endpoint"]');
-    const url = await applyEndpoint(input?.value || state.endpoint);
-    status('Ověřuji odkaz před otevřením formuláře…');
-    const api = state.api?.url === url ? state.api : new S.Connection(url);
-    let info;
-    try { info = await api.open(); }
-    finally { if (api !== state.api) api.closeRelay(); }
-    if (new URL(info.site).origin !== location.origin) throw new Error('V Google Apps Scriptu nastav COOKBOOK_SITE_URL na adresu, na které je otevřená tato kuchařka.');
-    const { verifier, challenge } = await S.newChallenge();
-    sessionStorage.setItem(grantKey, JSON.stringify({ verifier, url }));
-    location.assign(`${url}?view=${mode}&challenge=${challenge}`);
+  async function prepareCode() {
+    const site = siteAddress();
+    const statusBox = $('#codeFallback');
+    if (!statusBox) return;
+    const response = await fetch('gas/Kucharka.gs');
+    if (!response.ok) throw new Error('Kód se nepodařilo načíst. Otevři zveřejněnou kuchařku a zkus to znovu.');
+    const template = await response.text();
+    let setup = readStorage(localStorage, setupKey);
+    if (!setup || setup.site !== site || setup.expires < Date.now()) {
+      setup = { ...await S.newChallenge(), site, expires: Date.now() + 7 * 86400000 };
+      localStorage.setItem(setupKey, JSON.stringify(setup));
+    }
+    const source = template.replace('/* VYPLNÍ KUCHAŘKA */ null', JSON.stringify({ site, digest: setup.challenge }));
+    if (source === template) throw new Error('Balíček obsahuje jinou verzi instalačního kódu. Nahraj soubory ze stejného ZIPu.');
+    const box = $('#installerText');
+    const feedback = $('#installerStatus');
+    box.value = source;
+    try {
+      await navigator.clipboard.writeText(source);
+      feedback.textContent = 'Kód je zkopírovaný. Vlož ho do nového projektu Apps Script.';
+    } catch {
+      statusBox.hidden = false;
+      box.focus();
+      box.select();
+      feedback.textContent = 'Kód je označený. Zkopíruj ho a vlož do nového projektu Apps Script.';
+    }
+    feedback.hidden = false;
   }
 
   async function leave() {
-    const api = state.api, scope = state.store.scope;
-    const pending = state.store.pending;
+    const api = state.api, store = state.store;
+    await store.writes;
+    const pending = store.pending;
     sessionStorage.removeItem(sessionKey);
+    P.forget();
     state.session = null;
-    state.setup = null;
-    closeDialog();
-    await useStore();
+    state.endpoint = api?.url || state.endpoint;
+    await openEntry();
     if (api) {
       api.request('logout').catch(() => {}).finally(() => api.closeRelay());
       if (!pending) {
-        await S.ledger(scope, data => {
+        await S.ledger(store.scope, data => {
           for (const [key, item] of Object.entries(data.items)) if (!item.draft && !item.flight) delete data.items[key];
         });
       }
@@ -660,20 +757,81 @@
     organize();
   }
 
+  async function mergeIntoBook(items) {
+    const store = state.store;
+    const incoming = [];
+    const recipeIds = new Set();
+    for (const [key, record] of Object.entries(items)) {
+      if (!/^r:[a-zA-Z0-9_-]{1,100}$/.test(key) || store.get(key) || !record?.value || key !== 'r:' + record.value.id) continue;
+      const recipe = M.recipe(record.value);
+      incoming.push([key, recipe]);
+      recipeIds.add(recipe.id);
+    }
+    const sourceBook = items.book?.value;
+    if (sourceBook && (incoming.length || !store.get('book'))) {
+      const current = store.get('book');
+      const target = M.book(current || sourceBook);
+      const source = M.book(sourceBook);
+      const keep = (existing, added) => [...existing, ...added.filter(item => !existing.some(other => other.id === item.id))].slice(0, 100);
+      target.categories = keep(target.categories, source.categories);
+      target.tags = keep(target.tags, source.tags);
+      incoming.unshift(['book', target]);
+    }
+    for (const id of recipeIds) {
+      const progress = items['c:' + id]?.value;
+      if (progress && !store.get('c:' + id)) incoming.push(['c:' + id, M.progress(progress)]);
+    }
+    if (incoming.length) await store.setMany(incoming);
+    return recipeIds.size;
+  }
+
   async function copyLocal() {
-    const source = await S.ledger(localScope);
-    const incoming = Object.entries(source.items).filter(([key, item]) => key.startsWith('r:') && item.value && !state.store.get(key));
-    if (!incoming.length) { toast('Žádné nové místní recepty k přenosu.'); return; }
-    const label = V.recipeCount(incoming.length);
-    if (!confirm('Přenést do Googlu ' + label + ' z místní kuchařky, včetně místních ukázek?')) return;
-    const local = M.book(source.items.book?.value || {});
-    const settings = book();
-    const merge = (a, b) => [...a, ...b.filter(item => !a.some(existing => existing.id === item.id))];
-    settings.categories = merge(settings.categories, local.categories);
-    settings.tags = merge(settings.tags, local.tags);
-    await state.store.setMany([['book', settings], ...incoming.map(([key, item]) => [key, item.value])]);
+    await state.store.pull();
+    const remembered = P.remembered();
+    const source = remembered?.id === state.profile?.id
+      ? await P.reader(remembered.raw)(P.scope(remembered.id))
+      : await S.ledger(localScope);
+    const count = await mergeIntoBook(source.items);
     closeDialog();
-    toast('Přenos receptů byl přidán do fronty.');
+    toast(count ? 'Recepty byly přidány do fronty pro Google Disk.' : 'V tomto zařízení už nejsou další recepty k přenosu.');
+  }
+
+  function backupBook() {
+    const source = state.store.data.items;
+    const records = {};
+    for (const key of Object.keys(source)) {
+      const value = state.store.get(key);
+      if (value) records[key] = { value };
+    }
+    const blob = new Blob([JSON.stringify({ format: 'moje-kucharka-zaloha-v1', records }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Zaloha_kucharky_' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast('Záloha kuchařky je připravená ke stažení.');
+  }
+
+  function openRestore() {
+    showDialog('restore', V.dialog('Přidat recepty ze zálohy', `
+      <p>Vyber soubor zálohy. Přidají se recepty, které v otevřené kuchařce ještě nemáš.</p>
+      <form class="access-form" data-form="restore">
+        <label class="field access-field">Soubor zálohy<input name="file" type="file" accept=".json,application/json" required></label>
+        ${V.button('', 'Přidat recepty', 'primary large', '', 'submit')}
+      </form><p id="dialogStatus" class="form-message" role="alert" hidden></p>`));
+  }
+
+  async function restoreBook(file) {
+    if (!file || file.size > 20000000) throw new Error('Vyber zálohu kuchařky do 20 MB.');
+    let data;
+    try { data = JSON.parse(await file.text()); } catch { throw new Error('Soubor se nepodařilo otevřít jako zálohu kuchařky.'); }
+    if (data?.format !== 'moje-kucharka-zaloha-v1' || !data.records || typeof data.records !== 'object') throw new Error('Vyber soubor vytvořený tlačítkem Stáhnout zálohu receptů.');
+    const total = await mergeIntoBook(data.records);
+    closeDialog();
+    toast(total ? 'Přidáno do kuchařky · ' + V.recipeCount(total) : 'Všechny recepty ze souboru už v kuchařce máš.');
   }
 
   function move(array, index, offset) {
@@ -692,7 +850,7 @@
       return;
     }
     const editor = state.editor;
-    await edit(recipe => {
+    const save = edit(recipe => {
       switch (action) {
         case 'add-ingredient':
           if (recipe.ingredients.length >= 160) throw new Error('Recept může mít nejvýše 160 surovin.');
@@ -729,38 +887,67 @@
         default: return false;
       }
     }, true);
-    if (state.editor === editor) return;
-    if (action === 'add-ingredient') all('[data-ingredient-field="name"]').at(-1)?.focus();
-    if (action === 'add-phase') all('[data-phase]').at(-1)?.focus();
-    if (action === 'add-step') {
+    if (state.editor !== editor && action === 'add-ingredient') all('[data-ingredient-field="name"]').at(-1)?.focus();
+    if (state.editor !== editor && action === 'add-phase') all('[data-phase]').at(-1)?.focus();
+    if (state.editor !== editor && action === 'add-step') {
       const phase = state.editor.phases.find(phase => phase.id === id);
       $('[data-step-field="' + phase.steps.at(-1).id + '"]')?.focus();
     }
+    await save;
   }
 
-  async function revealCode(file) {
-    if (!['Code.gs', 'Kdf.gs', 'Secure.html', 'Relay.html'].includes(file)) return;
-    const pre = $('#codePreview');
-    const copy = $('#copyCode');
-    if (location.protocol === 'file:') {
-      status('V místním režimu otevři soubor přes odkaz s jeho názvem nebo přímo ze složky gas.');
-      return;
+  async function entryAction(action, id) {
+    if (state.entering) return;
+    if (action === 'entry-select' || action === 'entry-local-copy') {
+      const profile = state.profiles.find(item => item.id === id);
+      if (!profile) return;
+      if (profile.cloud && action !== 'entry-local-copy') return securePage('auth', { url: profile.cloud, profile });
+      return openEntry('unlock', profile);
     }
-    pre.hidden = false;
-    pre.textContent = 'Načítám ' + file + '…';
-    copy.hidden = true;
-    const response = await fetch('gas/' + file);
-    if (!response.ok) throw new Error('Kód je také v rozbalené složce gas.');
-    pre.textContent = await response.text();
-    copy.hidden = false;
-    pre.focus();
+    if (action === 'entry-online-login') return securePage('auth', { url: state.suggested || state.endpoint });
+    if (action === 'entry-demo') {
+      closeDialog();
+      return useStore();
+    }
+    if (action === 'entry-login' && state.profiles.length === 1 && !(state.profiles[0].cloud && state.profiles[0].secret)) return entryAction('entry-select', state.profiles[0].id);
+    return openEntry(action.slice(6));
+  }
+
+  function togglePassword(button) {
+    const field = document.getElementById(button.getAttribute('aria-controls'));
+    if (!field) return;
+    const display = field.type === 'password';
+    field.type = display ? 'text' : 'password';
+    button.setAttribute('aria-pressed', String(display));
+    button.textContent = display ? 'Skrýt' : 'Ukázat';
+  }
+
+  function openShare() {
+    const link = new URL(siteAddress());
+    link.hash = new URLSearchParams({ kucharka: state.api.url }).toString();
+    showDialog('share', A.share(link.href));
+  }
+
+  async function copyLink() {
+    const field = $('#shareUrl');
+    try {
+      await navigator.clipboard.writeText(field.value);
+      status('Odkaz je zkopírovaný.');
+    } catch {
+      field.focus();
+      field.select();
+      status('Odkaz je označený. Zkopíruj ho a otevři na druhém zařízení.');
+    }
   }
 
   const builderActions = new Set(['link-ingredient', 'add-ingredient', 'remove-ingredient', 'add-phase', 'remove-phase', 'phase-up', 'phase-down', 'add-step', 'step-up', 'step-down', 'remove-step', 'clear-warnings']);
   async function click(event) {
     const button = event.target.closest('button[data-action]');
-    if (!button || button.disabled || !state.store) return;
-    const { action, id, key, file } = button.dataset;
+    if (!button || button.disabled) return;
+    const { action, id, key } = button.dataset;
+    if (action.startsWith('entry-')) return entryAction(action, id);
+    if (action === 'password-toggle') return togglePassword(button);
+    if (!state.store) return;
     if (builderActions.has(action)) return build(action, id);
     switch (action) {
       case 'home': goLibrary(true); break;
@@ -774,14 +961,17 @@
       case 'view': goRecipe(state.id); break;
       case 'new': await newRecipe(); break;
       case 'settings': await openSettings(); break;
-      case 'test-connection': await testConnection(); break;
-      case 'login': await securePage('auth'); break;
+      case 'connect': showDialog('connect', A.connect(state.profile?.cloud || '')); break;
+      case 'prepare-code': await prepareCode(); break;
+      case 'share-link': openShare(); break;
+      case 'copy-link': await copyLink(); break;
+      case 'cloud-relogin': await securePage('auth'); break;
+      case 'cloud-password': await securePage('password'); break;
+      case 'local-password': showDialog('local-password', A.changePassword()); break;
+      case 'backup': backupBook(); break;
+      case 'restore': openRestore(); break;
       case 'groq-settings': await securePage('groq'); break;
       case 'logout': await leave(); break;
-      case 'code': await revealCode(file); break;
-      case 'copy-code':
-        await navigator.clipboard.writeText($('#codePreview').textContent);
-        toast('Kód byl zkopírován.'); break;
       case 'organize': organize(false); break;
       case 'remove-category': await removeCategory(id); break;
       case 'remove-tag': await removeTag(id); break;
@@ -930,13 +1120,22 @@
     const fields = new FormData(form);
     const name = fields.get('name')?.trim?.() || '';
     switch (form.dataset.form) {
-      case 'connection': {
-        const previous = state.endpoint;
-        await applyEndpoint(fields.get('endpoint'));
-        if (previous !== state.endpoint) await openSettings();
-        status('Adresa je uložená v tomto prohlížeči. Teď se můžeš přihlásit.');
+      case 'local-create': case 'local-unlock':
+        await submitLocal(form, fields, name);
+        break;
+      case 'cloud-link': {
+        const url = linkEndpoint(fields.get('endpoint'));
+        if (!url) throw new Error('Vlož odkaz, který sis zkopíroval z nastavení své kuchařky nebo od Googlu.');
+        await securePage('auth', { url, transfer: fields.has('transfer') });
         break;
       }
+      case 'local-password': {
+        state.profile = await P.changePassword(state.profile, fields.get('old'), fields.get('password'), fields.get('repeat'));
+        closeDialog();
+        toast('Nové heslo bylo uložené.');
+        break;
+      }
+      case 'restore': await restoreBook(form.elements.file.files[0]); break;
       case 'import': await importRecipe(form); break;
       case 'export': await exportBook(form); break;
       case 'media-upload': await uploadMedia(form); break;
@@ -960,36 +1159,89 @@
     }
   }
 
+  async function submitLocal(form, fields, name) {
+    if (state.entering) return;
+    const submit = $('button[type="submit"]', form);
+    submit.disabled = true;
+    state.entering = true;
+    status('');
+    try {
+      const access = form.dataset.form === 'local-create'
+        ? await P.create(name, fields.get('password'), fields.get('repeat'))
+        : await P.signIn(state.profiles.find(item => item.id === form.dataset.id), fields.get('password'));
+      sessionStorage.removeItem(sessionKey);
+      sessionStorage.removeItem(linkKey);
+      state.suggested = '';
+      state.session = null;
+      await useStore(null, access.profile, access.raw);
+      toast('Kuchařka je otevřená.');
+    } finally {
+      state.entering = false;
+      submit.disabled = false;
+    }
+  }
+
   async function start() {
     const pref = readStorage(localStorage, configKey);
     state.endpoint = S.endpoint(pref?.endpoint || '');
     const pending = readStorage(sessionStorage, grantKey);
+    const remembered = P.remembered();
+    state.legacy = (await S.ledger(localScope)).initialized;
+    state.profiles = await P.rows();
     let session = readStorage(sessionStorage, sessionKey);
-    const grant = new URLSearchParams(location.hash.slice(1)).get('auth');
-    let loginError;
+    const hash = new URLSearchParams(location.hash.slice(1));
+    const grant = hash.get('auth');
+    const incomingLink = S.endpoint(hash.get('kucharka') || '');
+    if (incomingLink) sessionStorage.setItem(linkKey, incomingLink);
+    state.suggested = incomingLink || S.endpoint(sessionStorage.getItem(linkKey) || '');
+    if (grant || incomingLink) history.replaceState(null, '', location.pathname + location.search);
+    let problem, connected;
     if (grant) {
-      history.replaceState(null, '', location.pathname + location.search);
       try {
-        if (!pending || pending.url !== state.endpoint || !/^[a-f0-9]{64}$/.test(grant)) throw new Error('Přihlášení otevři ze stejné karty kuchařky.');
-        const api = new S.Connection(state.endpoint);
+        if (!S.endpoint(pending?.url || '') || !/^[a-f0-9]{64}$/.test(grant)) throw new Error('Přihlášení otevři ze stejné karty kuchařky.');
+        const api = new S.Connection(pending.url);
         try {
-          session = { ...await api.request('exchange', { code: grant, verifier: pending.verifier }), url: state.endpoint };
-          sessionStorage.setItem(sessionKey, JSON.stringify(session));
+          const result = await api.request('exchange', { code: grant, verifier: pending.verifier });
+          session = { ...result, url: api.url, profile: pending.profile };
+          connected = pending;
+          if (pending.activated) localStorage.removeItem(setupKey);
         } finally { api.closeRelay(); }
-      } catch (error) { loginError = error; }
+      } catch (error) { problem = error.message; }
       sessionStorage.removeItem(grantKey);
     }
-    if (session?.url === state.endpoint && session.expires > Date.now() && session.token) {
+    if (S.endpoint(session?.url || '') && session.expires > Date.now() && session.token && (!state.suggested || session.url === state.suggested)) {
+      state.endpoint = session.url;
       state.session = session;
-      const api = new S.Connection(state.endpoint);
+      const api = new S.Connection(session.url);
       api.token = session.token;
-      await useStore(api);
+      const profile = await P.link(session.url, session.display, session.profile);
+      session.profile = profile.id;
+      sessionStorage.removeItem(linkKey);
+      state.suggested = '';
+      sessionStorage.setItem(sessionKey, JSON.stringify(session));
+      localStorage.setItem(configKey, JSON.stringify({ endpoint: session.url }));
+      await useStore(api, profile);
+      if (connected?.transfer && remembered?.id === connected.profile) {
+        try {
+          await state.store.pull();
+          const source = await P.reader(remembered.raw)(P.scope(remembered.id));
+          const count = await mergeIntoBook(source.items);
+          toast(count ? 'Místní recepty byly přidány do fronty pro Google Disk.' : 'Kuchařka je propojená s Google Diskem.');
+        } catch {
+          toast('Google Disk je připojený. Místní recepty můžeš přenést přes Další nastavení.');
+        }
+      } else if (connected) toast('Přihlášeno do kuchařky.');
     } else {
       sessionStorage.removeItem(sessionKey);
-      await useStore();
+      const profile = state.profiles.find(item => item.id === remembered?.id);
+      if (state.suggested) await openEntry('online');
+      else if (profile?.secret && remembered?.raw) await useStore(null, profile, remembered.raw);
+      else {
+        if (session?.url) state.endpoint = S.endpoint(session.url) || state.endpoint;
+        await openEntry();
+      }
     }
-    if (grant && !loginError) toast('Přihlášeno do kuchařky.');
-    if (loginError) toast(loginError.message);
+    if (problem) status(problem);
   }
 
   document.addEventListener('click', event => click(event).catch(fail));
@@ -1003,6 +1255,6 @@
     if (state.mode === 'edit') renderPage();
   });
   start().catch(error => {
-    $('#main').innerHTML = '<div class="empty"><h2>Kuchařka se nepodařila otevřít</h2><p>' + E(error.message) + '</p></div>';
+    $('#entryStage').innerHTML = '<div class="empty"><h2>Kuchařka se nepodařila otevřít</h2><p>' + E(error.message) + '</p></div>';
   });
 })();

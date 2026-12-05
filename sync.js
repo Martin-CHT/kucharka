@@ -193,10 +193,12 @@
   }
 
   class Store extends EventTarget {
-    constructor(scope, api = null) {
+    constructor(scope, api = null, read = ledger) {
       super();
       this.scope = scope;
       this.api = api;
+      this.ledger = read;
+      this.writes = Promise.resolve();
       this.writer = id();
       this.data = empty();
       this.status = api ? 'idle' : 'local';
@@ -244,26 +246,32 @@
     }
 
     async reload() {
-      this.data = await ledger(this.scope);
+      this.data = await this.ledger(this.scope);
       this.changed();
     }
 
-    async update(action) {
-      try {
-        this.data = await ledger(this.scope, action);
-        signal?.postMessage(this.scope);
-        this.changed();
-      } catch (error) {
-        this.storageError(error);
-        throw error;
-      }
+    update(action) {
+      const job = this.writes.then(async () => {
+        try {
+          this.data = await this.ledger(this.scope, action);
+          signal?.postMessage(this.scope);
+          this.changed();
+        } catch (error) {
+          this.storageError(error);
+          throw error;
+        }
+      });
+      this.writes = job.catch(() => {});
+      return job;
     }
 
     async init(seed) {
       await this.update(data => {
         if (data.initialized) return;
         data.initialized = true;
-        if (seed) {
+        if (seed?.items) {
+          data.items = clone(seed.items);
+        } else if (seed) {
           data.items.book = { rev: 0, value: seed.book };
           for (const recipe of seed.recipes) data.items['r:' + recipe.id] = { rev: 0, value: recipe };
         }

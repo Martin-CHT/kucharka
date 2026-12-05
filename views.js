@@ -72,7 +72,7 @@
       <div class="collection-heading"><div><h2>${E(target)}</h2><p aria-live="polite">${recipeCount(filtered.length)}${chosenTag ? ` · ${E(chosenTag.name)}` : ''}</p></div>
         <select class="sort" id="sort" aria-label="Řazení receptů">${option('recent', 'Nejnovější', filter.sort)}${option('title', 'Podle názvu', filter.sort)}${option('time', 'Nejkratší čas', filter.sort)}</select></div>
       ${filtered.length ? `<div class="recipe-grid">${grid}</div>` : `<div class="empty"><h2>${recipes.length ? 'Žádný odpovídající recept' : 'Tady bude tvoje kuchařka'}</h2>
-      <p>${recipes.length ? 'Uprav hledání nebo zobraz všechny recepty.' : remote ? 'Přidej první recept nebo vlož vlastní text přes Groq.' : 'Přidej recept. Připojení ke Google tabulkám najdeš v Nastavení.'}</p>
+      <p>${recipes.length ? 'Uprav hledání nebo zobraz všechny recepty.' : remote ? 'Přidej první recept nebo ho vlož přes Groq.' : 'Vlastní recept přidáš tlačítkem dole.'}</p>
       ${recipes.length ? button('home', 'Zobrazit všechny') : button('new', '＋ Nový recept', 'primary')}</div>`}`;
   }
 
@@ -185,43 +185,6 @@
     return `<div class="dialog-head"><h2 id="dialogTitle">${E(title)}</h2>${button('close-dialog','×','plain', 'aria-label="Zavřít"')}</div><div class="dialog-body">${body}</div>`;
   }
 
-  function settings(book, config) {
-    const site = location.protocol === 'https:' || location.hostname === 'localhost' ? location.origin + location.pathname : 'https://TVUJ-UCET.github.io/kucharka/';
-    const fileButtons = [['Code.gs', 'Hlavní serverový kód'], ['Kdf.gs', 'Knihovna pro ověření hesla'], ['Secure.html', 'Přihlášení a nastavení Groq'], ['Relay.html', 'Spojení s kuchařkou']].map(([file, label]) => `<div class="code-row"><a href="gas/${file}" download>${file}</a><span class="hint">${label}</span>${button('code','Zobrazit kód','plain compact',`data-file="${file}"`)}</div>`).join('');
-    return dialog('Nastavení', `
-      <label class="field">Název kuchařky<input id="bookTitle" maxlength="100" value="${E(book.title)}"></label>
-      <section><h3>Úložiště Google</h3><form data-form="connection" class="edit-section">
-      <label class="field">Adresa nasazeného Google Apps Scriptu<input name="endpoint" type="url" required autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="${E(config.url)}"></label>
-      <div class="actions">${button('','Použít adresu','secondary','', 'submit')}${button('test-connection','Ověřit spojení','plain')}</div></form></section>
-      <section><h3>Profil</h3><p class="hint">${config.display ? `Přihlášený uživatel <strong>${E(config.display)}</strong>` : 'Jméno a heslo zadáš ve formuláři svého Google Apps Scriptu.'}</p>
-      <div class="actions">${button(config.display ? 'logout' : 'login', config.display ? 'Odhlásit se' : 'Přihlásit se', 'primary')}</div></section>
-      <section><h3>Groq</h3><p class="hint" id="groqState">${config.groqText ? E(config.groqText) : 'Po přihlášení lze přidat API klíč a vybrat model.'}</p>
-      <div class="actions">${button('groq-settings','Nastavit Groq','secondary', config.display ? '' : 'disabled')}</div></section>
-      <p class="dialog-status" id="dialogStatus" role="status"></p>
-      <details id="setupGuide" ${config.url ? '' : 'open'}><summary>Návod k propojení s Google a zdrojový kód</summary>
-      <ol class="guide">
-      <li><strong>Připrav dvě prázdné Google tabulky.</strong> Jednu pro recepty a nastavení, druhou pro účet. Z adresy každé tabulky zkopíruj část mezi <code>/d/</code> a <code>/edit</code>.</li>
-      <li><strong>Založ složku pro obrázky a videa.</strong> Z adresy Disku zkopíruj ID za <code>/folders/</code>. Nahraj soubory přímo do složky. Přístup k tabulkám a složce nech omezený.</li>
-      <li><strong>Vytvoř samostatný projekt Apps Script.</strong> Otevři <a href="https://script.google.com/" target="_blank" rel="noopener noreferrer">Google Apps Script</a> a zvol Nový projekt. Do výchozího souboru vlož <code>Code.gs</code>. Přidej druhý soubor typu Skript s názvem <code>Kdf</code> a HTML soubory s názvy <code>Secure</code> a <code>Relay</code>. Vlož jejich obsah a projekt ulož.
-      ${fileButtons}<pre id="codePreview" tabindex="0" hidden></pre><div id="copyCode" hidden>${button('copy-code','Zkopírovat zobrazený kód','secondary compact')}</div></li>
-      <li><strong>Vyplň vlastnosti skriptu.</strong> V levém menu otevři Nastavení projektu a najdi Vlastnosti skriptu.
-      <table class="props"><thead><tr><th>Vlastnost</th><th>Hodnota</th></tr></thead><tbody>
-      <tr><td><code>COOKBOOK_DATA_SHEET_ID</code></td><td>ID tabulky s recepty</td></tr>
-      <tr><td><code>COOKBOOK_AUTH_SHEET_ID</code></td><td>ID samostatné tabulky pro účet</td></tr>
-      <tr><td><code>COOKBOOK_MEDIA_FOLDER_ID</code></td><td>ID složky fotek a videí</td></tr>
-      <tr><td><code>COOKBOOK_SITE_URL</code></td><td>Úplná adresa této kuchařky, například <code>${E(site)}</code></td></tr>
-      <tr><td><code>COOKBOOK_SETUP_USERNAME</code></td><td>Tvé přihlašovací jméno</td></tr>
-      <tr><td><code>COOKBOOK_SETUP_PASSWORD</code></td><td>Nové jedinečné heslo o 14 až 256 znacích</td></tr>
-      </tbody></table></li>
-      <li><strong>Připrav účet.</strong> V editoru vyber funkci <code>setupCookbook_</code>, klikni na Spustit a potvrď oprávnění ke svým tabulkám a Disku. Skript vytvoří potřebné listy, uloží Argon2id hash se solí a smaže dočasné heslo z vlastností. Pokud krok selže, oprav nastavení a funkci spusť znovu.</li>
-      <li><strong>Nasaď webovou aplikaci.</strong> Vpravo nahoře vyber Nasadit → Nové nasazení → Webová aplikace. Nastav Spouštět jako Já a Kdo má přístup na Kdokoli, včetně návštěvníků bez účtu Google. Zkopíruj adresu končící <code>/exec</code>. U pracovního nebo školního účtu může toto nastavení omezit správce.</li>
-      <li><strong>Připoj kuchařku.</strong> Nahraj web na GitHub Pages a otevři jej na adrese z <code>COOKBOOK_SITE_URL</code>. Vlož adresu <code>/exec</code> výše, použij ji a přihlas se. Po ověření klikni na Otevřít kuchařku. Změny skriptu publikuj přes Spravovat nasazení a novou verzi.</li>
-      <li><strong>Připoj Groq.</strong> Vytvoř klíč v <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Groq Console</a>. V Nastavení otevři Nastavit Groq, ověř se, vlož klíč a vyber model. Klíč zůstane ve vlastnostech skriptu. Při importu se Groq předá vložený text receptu.</li>
-      </ol>
-      <p class="hint">Pro změnu hesla znovu nastav dočasné jméno a heslo a spusť <code>setupCookbook_</code>. Původní přihlášení tím vyprší. Fotky a videa do 12 MiB lze otevřít přímo v kuchařce. Větší soubory otevře Disk Google s oprávněním k danému souboru.</p></details>
-      <div class="row">${button('organize','Složky a štítky','secondary')}${config.display ? button('copy-local','Přenést místní recepty','plain') : ''}</div>`);
-  }
-
   const colorNames = { sage: 'Šalvějová', brick: 'Cihlová', gold: 'Zlatá', plum: 'Švestková', blue: 'Modrá' };
 
   function organize(book) {
@@ -241,5 +204,5 @@
       ${button('','Přidat','primary compact','', 'submit')}</form></section>`);
   }
 
-  window.CookViews = { button, option, dialog, tagPicker, recipeCount, navigation, library, collection, details, editor, quantity, settings, organize };
+  window.CookViews = { button, option, dialog, tagPicker, recipeCount, navigation, library, collection, details, editor, quantity, organize };
 })();

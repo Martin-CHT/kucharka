@@ -1,75 +1,58 @@
 # Moje kuchařka
 
-Osobní kuchařka v češtině. Otevři soubor **index.html** a můžeš si prohlédnout tři ukázkové recepty, vyzkoušet přepočet porcí nebo rovnou přidat vlastní recept. Místní režim ukládá změny do stejného prohlížeče. Přenos do Google tabulky zpřístupní přihlášení.
+## Začni hned
 
-## 1. Nahrání na GitHub Pages
+1. Rozbal balíček a otevři **index.html**. Klikni na **Vytvořit vlastní kuchařku**.
+2. Vyplň jméno a zvol heslo o délce alespoň 12 znaků. Můžeš použít i krátkou větu. U hesla jde přepnout **Ukázat** a **Skrýt**.
+3. Klikni na **Vytvořit moji kuchařku**. Můžeš rovnou přidávat recepty a měnit název kuchařky v **Nastavení**.
 
-1. Rozbal ZIP. V kořeni repozitáře musí být **index.html**, ostatní webové soubory a složky **assets** a **gas**. Přenes také soubor **.nojekyll**. Adresář celého projektu můžeš otevřít i pomocí lokálního serveru, například příkazem **python -m http.server 8000**.
-2. V repozitáři otevři **Settings → Pages → Build and deployment**. Zvol **Deploy from a branch**, větev **main** a složku **/ (root)**. Pokud se tvoje výchozí větev jmenuje jinak, vyber ji.
-3. Otevři zveřejněnou adresu z nastavení Pages. U projektového webu se typicky podobá **https://uzivatel.github.io/kucharka/**. Celou adresu včetně cesty použiješ v následujícím postupu.
+Místní profily a recepty jsou uložené v prohlížeči na daném zařízení. Svoje recepty otevřeš přes **Přihlásit se**. Když je tu víc profilů, nejprve vyber své jméno. Kuchařka zůstává otevřená při obnovení stejné karty. Zavřeš ji pomocí **Nastavení → Odhlásit se**. Kuchařka podporuje i více samostatných místních profilů na jednom zařízení.
 
-## 2. Google tabulky a Disk
+V **Nastavení → Změnit heslo** zadáš současné a nové heslo. V **Další nastavení → Stáhnout zálohu receptů** získáš soubor s recepty, poznámkami, složkami a štítky. **Přidat recepty ze zálohy** je načte do otevřené místní kuchařky. Záloha obsahuje samotný obsah receptů v čitelné podobě. Ulož si ji tam, kde ji později najdeš.
 
-1. Vytvoř dvě samostatné prázdné Google tabulky. První slouží pro recepty, nastavení kuchařky a průběh vaření. Druhá obsahuje přihlašovací jméno, sůl a hash hesla.
-2. Vytvoř soukromou složku na Disku Google pro fotky a videa. Připrav si ID obou tabulek, což je text mezi **/d/** a **/edit** v jejich adresách. ID složky je část adresy za **/folders/**.
-3. Otevři [Google Apps Script](https://script.google.com/), založ **samostatný nový projekt** a ponech zapnutý V8 runtime. Soubory ze složky **gas** vlož do editoru podle této tabulky. V rozhraní webu stejné soubory najdeš v **Nastavení → Návod k propojení s Google a zdrojový kód**.
+První místní profil převezme původní místní kuchařku z předchozí verze v témže prohlížeči na téže adrese. Pokud kuchařku přesuneš na jinou adresu webu, použij zálohu nebo připojovací odkaz.
 
-| Soubor v balíčku | Typ a název v Apps Scriptu |
-| --- | --- |
-| Code.gs | Skript Code nebo výchozí skript projektu |
-| Kdf.gs | Skript Kdf |
-| Secure.html | HTML soubor Secure |
-| Relay.html | HTML soubor Relay |
+## Kuchařka na webu
 
-4. Otevři **Nastavení projektu → Vlastnosti skriptu** a přidej následující hodnoty.
+1. Rozbal ZIP. V kořeni repozitáře musí být **index.html**, ostatní webové soubory a složky **assets** a **gas**. Přenes také soubor **.nojekyll**. Při aktualizaci dřívějšího vydání přepiš soubory na stejné webové adrese.
+2. V repozitáři otevři **Settings → Pages → Build and deployment**. Zvol **Deploy from a branch**, svoji hlavní větev a složku **/ (root)**.
+3. Otevři zveřejněnou adresu z nastavení Pages. U projektového webu se typicky podobá **https://uzivatel.github.io/kucharka/**. Pro běžnou práci stačí otevřít tuto adresu a založit místní profil.
 
-| Vlastnost | Hodnota |
-| --- | --- |
-| **COOKBOOK_DATA_SHEET_ID** | ID tabulky s recepty |
-| **COOKBOOK_AUTH_SHEET_ID** | ID samostatné tabulky pro účet |
-| **COOKBOOK_MEDIA_FOLDER_ID** | ID složky na Disku Google |
-| **COOKBOOK_SITE_URL** | Úplná adresa kuchařky včetně cesty, například **https://uzivatel.github.io/kucharka/** |
-| **COOKBOOK_SETUP_USERNAME** | Zvolené uživatelské jméno od 2 do 64 znaků |
-| **COOKBOOK_SETUP_PASSWORD** | Zvolené jedinečné heslo od 14 do 256 znaků |
+## Recepty na více zařízeních
 
-5. V Apps Scriptu ulož projekt, vyber funkci **setupCookbook_** a spusť ji v editoru. Při prvním spuštění potvrď přístup skriptu k tabulkám a Disku. Po úspěchu vzniknou listy **Kuchařka** a **Přístup**. Skript uloží hash Argon2id se solí a odebere obě dočasné vlastnosti pro zřízení účtu.
-6. Vpravo nahoře otevři **Nasadit → Nové nasazení** a vyber typ **Webová aplikace**. Nastav **Spouštět jako Já** a u **Kdo má přístup** vyber **Kdokoli** s možností přístupu bez účtu Google. Tabulky i složku ponech soukromé. U spravovaného pracovního nebo školního účtu může veřejnou dostupnost adresy skriptu omezit správce.
-7. Zkopíruj adresu nasazení končící **/exec**. Na GitHub Pages otevři **Nastavení**, vlož adresu, klikni na **Použít adresu** a zvol **Přihlásit se**. Formulář se otevře v Apps Scriptu. Po ověření vyber **Otevřít kuchařku**. Zůstaň přitom ve stejné kartě prohlížeče.
-8. První přihlášení otevře prázdnou online kuchařku. Pokud už máš recepty v místním režimu na stejné adrese, zkopíruješ je přes **Nastavení → Přenést místní recepty**.
+### Když už máš odkaz
 
-Pro test z počítače můžeš v **COOKBOOK_SITE_URL** dočasně použít **http://localhost:8000/** a otevřít kuchařku na téže adrese. Pokud po prvním nasazení upravíš kód Apps Scriptu, otevři **Nasadit → Spravovat nasazení** a přepni existující nasazení na novou verzi. Vlastní přístupové údaje do repozitáře nepatří.
+Na druhém telefonu či počítači otevři připojovací odkaz. Stiskni **Přejít k přihlášení**, zadej jméno a heslo své online kuchařky a zvol **Otevřít kuchařku**. Zůstaň přitom ve stejné kartě. Příště najdeš profil také přes **Přihlásit se**.
 
-### Účet, heslo a dostupnost
+Pokud už máš kuchařku v prohlížeči otevřenou, připojovací odkaz najdeš v **Nastavení → Otevřít na dalším zařízení**. Odkaz pomůže najít správnou kuchařku. Přístup k receptům ověří přihlášení. Fungují také adresy dříve připojených Google Apps Scriptů končící **/exec**.
 
-Jedno nasazení obsluhuje jednu osobní kuchařku a jeden přihlašovací účet. Pro jinou osobní kuchařku použij samostatné nasazení a vlastní Disk a tabulky. Heslo měníš opakováním kroků 4 a 5 s novými dočasnými údaji. Spuštění znovu ověří přístup k úložišti a ukončí existující přihlášení.
+### První připojení Disku
 
-Chybu spojení zkontroluješ tlačítkem **Ověřit spojení** v nastavení. Pokud veřejná adresa vrátí přihlašovací stránku Googlu nebo chybovou hlášku, zkontroluj typ nasazení, přístup pro kohokoli a koncovku **/exec**. Podrobnosti k serverovým chybám hledej pod **Spuštění** v editoru Apps Scriptu.
+Tuto část provádí vlastník kuchařky jednou. Ostatním zařízením pak stačí připojovací odkaz a přihlášení.
 
-## 3. Připojení Groq
+1. Na zveřejněné adrese se přihlas do místní kuchařky. Otevři **Nastavení → Připojit Google Disk → Odkaz ještě nemám**.
+2. Klikni na **Zkopírovat můj kód**. Kuchařka do něj přidá svou webovou adresu a ověření pro první připojení. Pokud prohlížeč schránku zablokuje, ukáže označený text ke zkopírování.
+3. Klikni na **Otevřít Apps Script** a zvol **Nový projekt**. V editoru vyber celý výchozí ukázkový kód a vlož místo něj připravený kód z kuchařky. Ulož projekt, například pod názvem *Moje kuchařka*.
+4. Vpravo nahoře vyber **Nasadit → Nové nasazení** a typ **Webová aplikace**. Nastav **Spouštět jako Já** a u **Kdo má přístup** zvol **Kdokoli** s možností přístupu bez účtu Google. Potvrď oprávnění k vlastnímu Disku a tabulkám. Pracovní nebo školní účet může tento typ nasazení omezit.
+5. Zkopíruj adresu webové aplikace končící **/exec**. Vlož ji do pole **Odkaz ke kuchařce** ve stejné kartě a zvol **Připojit kuchařku**. Chceš-li vzít vlastní recepty s sebou, ponech zaškrtnuté **Přidat k ní moje recepty z tohoto zařízení**.
+6. V Google formuláři potvrď jméno, zvol heslo pro online kuchařku a stiskni **Připravit online kuchařku**. Můžeš použít stejné heslo jako v místním profilu. Po dokončení klikni na **Otevřít kuchařku**.
 
-1. Vytvoř klíč v [Groq Console](https://console.groq.com/keys).
-2. V přihlášené kuchařce otevři **Nastavení → Nastavit Groq**. V Google formuláři se ověř, vlož klíč a zvol model GPT-OSS 20B nebo GPT-OSS 120B. Po potvrzení pokračuj zpět do kuchařky.
-3. V **Import přes AI** vlož volný text nebo načti textový soubor. Při potvrzení importu se obsah předá Groq. Po zpracování se otevře editor automaticky přidaného receptu.
+Google vytvoří složku **Moje kuchařka** s tabulkou receptů, samostatnou tabulkou pro hash hesla se solí a složkou **Fotky a videa**. Složka i tabulky zůstávají soukromé. Jedno Google nasazení obsluhuje jednu osobní kuchařku a její účet. Pro jinou online kuchařku použij samostatné nasazení.
 
-Import má limit 40 000 znaků. Podporuje vkládání textu a načítání běžných textových souborů v UTF-8. Z dokumentu nebo PDF zkopíruj text. Model dostává pokyn označit chybějící údaje a nejednoznačně rozdělené množství ke kontrole. Importované přílohy přidáš k receptu samostatně.
+Ve složce **gas** je samostatný **Kucharka.gs** se vším, co nový projekt Apps Script potřebuje. K prvnímu připojení použij tlačítko **Zkopírovat můj kód**, aby se do něj doplnila adresa a jednorázové ověření. Stávající online kuchařka z předchozí verze funguje se svou dosavadní adresou a přihlašovacími údaji. Její původní server dál ovládá své dvě tabulky a složku.
 
-## 4. Každodenní práce
+Pro místní zkoušku propojení může vlastník spustit **python -m http.server 8000** ve složce webu, otevřít **http://localhost:8000/** a zkopírovat připravený kód z té adresy.
 
-- U původních porcí nastav počet, pro který je recept napsaný. Posuvník a číselné pole v otevřeném receptu mění zobrazovaný počet porcí. Přepočítají suroviny i jejich odkazy v postupu. Časy a teploty zůstávají podle zadaného receptu.
-- Množství v editoru může být desetinné, jako zlomek nebo rozsah. Zápisy **0,5**, **½**, **1 1/2** a **2–3** mají samostatnou podporu. Jednotku vyber z návrhů nebo ji napiš. Při neurčitém množství nech pole prázdné a přidej například poznámku **podle chuti**.
-- Tlačítko **Vložit množství** vloží do kroku odkaz na vybranou surovinu. Zápis **[[1]]** je první celá surovina, **[[1:1/2]]** je její polovina a **[[1:=100]]** použije 100 jednotek z původního receptu. Pokud je třeba jiný gramatický tvar, zadej jej v upřesnění suroviny.
-- Suroviny i kroky při vaření odškrtávej jednotlivě. **Nové vaření** checklist vynuluje a ponechá zvolený počet porcí.
-- Složky mohou mít podsložky. V hledání můžeš zadat několik slov nebo surovin. Například **rajčata, česnek** zobrazí recepty, které odpovídají oběma termínům. Každý recept může mít vlastní poznámky a více barevných štítků.
-- Fotku nebo video můžeš nahrát z editoru nebo vybrat přímo ze složky na Disku. Pro soubory přes 12 MiB použij nahrání v Disku a připojení odkazem. Soubory do 12 MiB lze načíst v kuchařce podle podpory formátu v prohlížeči. Větší soubory otevře Disk Google s oprávněním k danému souboru.
-- **PDF** stáhne soubor A4 s titulní stranou, obsahem a recepty. Lze vybrat celou kuchařku, výsledek hledání nebo otevřený recept. Přílohy lze otevřít z odkazů v PDF.
+## Další nastavení
 
-## Ukládání a limity
+- **Groq** se nastavuje přes **Nastavení → Další nastavení → Nastavit Groq** po propojení Google Disku. V [Groq Console](https://console.groq.com/keys) vytvoř klíč. V Google formuláři zadej přihlašovací údaje ke kuchařce, klíč a model. Import přes AI přijímá vložený text nebo textové soubory do 40 000 znaků. Zpracovaný recept se přidá do kuchařky a údaje ke kontrole uvidíš v editoru.
+- **Fotky a videa** připojíš u receptu přes **Příloha**. Soubory do 12 MiB lze načíst v kuchařce, pokud jejich formát podporuje prohlížeč. Větší soubory nahraj přímo do složky na Disku a připoj odkazem.
+- **PDF** stáhne knihu A4 s titulní stranou, obsahem a recepty. Lze vybrat celou kuchařku, výsledky hledání nebo jeden recept.
+- **Porce** změní množství v surovinách i odkazech v postupu. Časy a teploty zůstávají podle zadaného receptu. Zápisy **0,5**, **½**, **1 1/2** a **2–3** mají samostatnou podporu. Jednotku vyber z návrhů nebo ji napiš.
+- **Suroviny v postupu** vložíš v editoru tlačítkem **Vložit množství**. Zápis **[[1]]** je první celá surovina, **[[1:1/2]]** je její polovina a **[[1:=100]]** použije 100 jednotek z původního receptu.
+- **Nové vaření** vynuluje odškrtnutí kroků a surovin a ponechá zvolený počet porcí. Hledání zvládá více výrazů, například **rajčata, česnek**.
 
-Kuchařka zapisuje změny nejdřív do úložiště prohlížeče. Po krátké prodlevě posílá do Google tabulky skupinu změněných záznamů. Zobrazení editoru na odeslání nečeká. Skutečná doba synchronizace závisí na připojení, Apps Scriptu a jeho kvótách. Stav **Uloženo v Googlu** potvrzuje serverový zápis. Při výpadku zůstane čekající změna uložená v prohlížeči a znovu se zkusí odeslat po obnově spojení.
-
-Při rozdílných úpravách stejného receptu na více zařízeních se zobrazí **Střet změn**. V něm vyber, kterou verzi uložit. Mazání receptu v kuchařce odebere recept a jeho poznámky. Původní soubory na Disku můžeš spravovat přímo na Disku.
-
-Přihlášení platí až 12 hodin. Po vypršení přístupu se znovu přihlas. Data ve frontě zůstávají v prohlížeči. Smazáním dat webu v prohlížeči se odstraní místní kuchařka i případné neodeslané změny. Klíč Groq spravuje Apps Script a jeho vlastník, který má přístup k vlastnostem projektu.
+U Google propojení potvrzuje **Uloženo v Googlu** serverový zápis. Při výpadku zůstávají změny ve frontě tohoto prohlížeče a po obnově spojení se znovu zkusí odeslat. Pokud dojde ke střetu dvou úprav, vybereš svou verzi nebo verzi z Googlu. Smazáním dat webu v prohlížeči se odstraní místní profily, jejich recepty a neodeslané změny.
 
 ## Podklady a licence
 
