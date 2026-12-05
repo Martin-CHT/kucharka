@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head><meta charset="utf-8"><title>Spojení s kuchařkou</title></head>
+<body data-origin="<?= origin ?>" data-nonce="<?= nonce ?>">
+<script>
+  const app='moje-kucharka-v1';
+  const {origin,nonce}=document.body.dataset;
+  const post=message=>window.top.postMessage({app,nonce,...message},origin);
+  addEventListener('message',event=>{
+    if(event.source!==window.top||event.origin!==origin) return;
+    const m=event.data;
+    if(m?.app!==app||m.nonce!==nonce||m.type!=='call'||!/^[a-f0-9]{20}$/.test(m.id||'')) return;
+    const respond=response=>post({type:'result',id:m.id,response});
+    google.script.run.withSuccessHandler(respond).withFailureHandler(()=>respond({ok:false,code:'SERVER',message:'Google přerušil zpracování požadavku. Zkus to znovu.'})).apiFromRelay(m.request);
+  });
+  post({type:'ready'});
+</script>
+</body>
+</html>

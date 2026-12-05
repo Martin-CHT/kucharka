@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f6f5ee">
+  <meta name="description" content="Osobní kuchařka s recepty, přepočtem porcí a synchronizací do Google tabulek.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' https://script.google.com https://*.googleusercontent.com; frame-src https://script.google.com https://*.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Moje kuchařka</title>
+  <link rel="icon" href="assets/kucharka.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="model.js"></script>
+  <script defer src="sync.js"></script>
+  <script defer src="views.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Přejít k obsahu</a>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Navigace kuchařky">
+      <button class="brand" type="button" data-action="home">
+        <span class="brand-mark" aria-hidden="true">✳︎</span>
+        <span class="brand-name" id="brandName">Moje kuchařka</span>
+      </button>
+      <button type="button" class="button primary side-create" data-action="new"><span aria-hidden="true">＋</span> Nový recept</button>
+      <nav id="navigation" aria-label="Složky a štítky"></nav>
+      <div class="sidebar-bottom">
+        <button type="button" class="nav-button" data-action="settings"><span aria-hidden="true">⚙</span> Nastavení</button>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-context">
+          <button type="button" class="button plain mobile-nav" data-action="nav" aria-label="Složky" aria-controls="navigation" aria-expanded="false">☰ <span>Složky</span></button>
+          <button type="button" class="status local" id="syncStatus" data-action="status"><span class="status-dot"></span><span id="syncText">Místní kuchařka</span></button>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="button secondary" data-action="import"><span class="action-icon" aria-hidden="true">✦</span> <span>Import přes AI</span></button>
+          <button type="button" class="button secondary" data-action="export"><span class="action-icon" aria-hidden="true">↓</span> <span>PDF</span></button>
+          <button type="button" class="button plain mobile-settings" data-action="settings" aria-label="Nastavení">⚙</button>
+        </div>
+      </header>
+      <main id="main" tabindex="-1">
+        <p class="muted">Načítám kuchařku…</p>
+      </main>
+    </div>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p class="noscript">Kuchařka potřebuje povolený JavaScript.</p></noscript>
+</body>
+</html>
