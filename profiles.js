@@ -26,7 +26,7 @@
   }
 
   function checkPassword(password, repeat) {
-    if (password.length < 12 || password.length > 256) throw new Error('Heslo musí mít 12 až 256 znaků.');
+    if ([...password].length < 4 || password.length > 256) throw new Error('Heslo musí mít 4 až 256 znaků.');
     if (password !== repeat) throw new Error('Obě hesla se musí shodovat.');
   }
 

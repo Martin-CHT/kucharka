@@ -2,7 +2,7 @@
 
 ## Registrace a přihlášení
 
-Úvodní stránka nabízí **Přihlásit se** a **Vytvořit účet**. Při registraci si každý zvolí vlastní jméno a heslo dlouhé alespoň 12 znaků. Přihlašovací jména se porovnávají bez ohledu na velikost písmen. Přihlášený uživatel má vlastní recepty, složky, fotky a nastavení.
+Úvodní stránka nabízí **Přihlásit se** a **Vytvořit účet**. Při registraci si každý zvolí vlastní jméno a heslo dlouhé alespoň 4 znaky. Použít může libovolnou kombinaci znaků. Přihlašovací jména se porovnávají bez ohledu na velikost písmen. Přihlášený uživatel má vlastní recepty, složky, fotky a nastavení.
 
 ### Jednorázová příprava v Google
 

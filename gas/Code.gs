@@ -14,7 +14,7 @@ function setupCookbook_() {
   const username = (values.COOKBOOK_SETUP_USERNAME || '').normalize('NFKC').trim();
   const password = values.COOKBOOK_SETUP_PASSWORD || '';
   if (!/^[\p{L}\p{N}][\p{L}\p{N}. _-]{1,63}$/u.test(username)) throw new Error('Doplň COOKBOOK_SETUP_USERNAME. Použij 2 až 64 znaků, začni písmenem nebo číslem.');
-  if (password.length < 14 || password.length > 256) throw new Error('Do COOKBOOK_SETUP_PASSWORD zadej heslo dlouhé 14 až 256 znaků.');
+  if ([...password].length < 4 || password.length > 256) throw new Error('Do COOKBOOK_SETUP_PASSWORD zadej heslo dlouhé 4 až 256 znaků.');
   const folder = DriveApp.getFolderById(config.folder);
   folder.getName();
   const data = tab_(config.data, DATA_TAB_, ['Klíč', 'Revize', 'Operace', 'JSON'], true);

@@ -36,9 +36,9 @@
         ${legacy ? '<p class="entry-note">Převezmeme recepty z předchozí verze v tomto prohlížeči.</p>' : ''}
         <form class="access-form" data-form="local-create">
           <label class="field access-field">Tvé jméno<input name="name" autocomplete="username" maxlength="64" required placeholder="Například Jana Nováková"></label>
-          ${password('Vymysli si heslo', 'password', 'new-password', 12)}
-          <small class="hint">Alespoň 12 znaků. Můžeš použít i krátkou větu.</small>
-          ${password('Napiš heslo ještě jednou', 'repeat', 'new-password', 12)}
+          ${password('Vymysli si heslo', 'password', 'new-password', 4)}
+          <small class="hint">Alespoň 4 znaky libovolného typu.</small>
+          ${password('Napiš heslo ještě jednou', 'repeat', 'new-password', 4)}
           ${submit('Vytvořit moji kuchařku')}</form>`;
     } else if (mode === 'unlock' && selected) {
       title = 'Přihlásit se';
@@ -138,8 +138,8 @@
   function changePassword() {
     return V.dialog('Změnit heslo', `<form class="access-form" data-form="local-password">
       ${password('Současné heslo','old','current-password')}
-      ${password('Nové heslo','password','new-password',12)}
-      ${password('Nové heslo ještě jednou','repeat','new-password',12)}
+      ${password('Nové heslo','password','new-password',4)}
+      ${password('Nové heslo ještě jednou','repeat','new-password',4)}
       ${submit('Uložit nové heslo')}
       </form>${reply('dialogStatus')}`);
   }
