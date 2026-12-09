@@ -17,7 +17,7 @@
 
     return new Promise((resolve, reject) => {
       let remote, origin;
-      const timer = setTimeout(() => finish(null, new Error('Přihlašovací formulář se nepodařilo načíst. Zkus to znovu.')), 17000);
+      const timer = setTimeout(() => finish(null, new Error('Google formulář se nepodařilo načíst. Pokud problém trvá, vlastník kuchařky musí ověřit autorizaci a nasazení Apps Scriptu.')), 17000);
 
       function finish(code, error) {
         clearTimeout(timer);

@@ -1,24 +1,19 @@
 # Moje kuchařka
 
-## Přihlášení jménem a heslem
+## Registrace a přihlášení
 
-Online kuchařka používá jeden účet. Po propojení se přihlašovací formulář objeví přímo na úvodní stránce. Na každém telefonu či počítači stačí otevřít stejnou adresu webu a zadat jméno a heslo.
+Úvodní stránka nabízí **Přihlásit se** a **Vytvořit účet**. Při registraci si každý zvolí vlastní jméno a heslo dlouhé alespoň 12 znaků. Přihlašovací jména se porovnávají bez ohledu na velikost písmen. Přihlášený uživatel má vlastní recepty, složky, fotky a nastavení.
 
-Vlastník kuchařky nastaví přístup jednou.
+### Jednorázová příprava v Google
 
-1. Otevři svoji Google tabulku pro přihlášení nebo založ novou soukromou tabulku. Vyber **Rozšíření → Apps Script**.
-2. Do výchozího souboru **Code.gs** vlož celý obsah [Kucharka.gs](gas/Kucharka.gs) a projekt ulož. Pak obnov stránku Google tabulky.
-3. V Google tabulce zvol **Kuchařka → Nastavit přihlášení**. Potvrď oprávnění pro svůj skript, zadej jméno a alespoň 12znakové heslo a stiskni **Uložit přihlášení**.
-4. V editoru Apps Scriptu vyber **Nasadit → Nové nasazení → Webová aplikace**. Nastav **Spouštět jako Já** a u **Kdo má přístup** zvol **Kdokoli**, včetně návštěvníků bez účtu Google. Potvrď vydání a zkopíruj adresu končící **/exec**.
-5. Adresu nastav jednou v souboru [config.js](config.js) do hodnoty **endpoint**. Po zveřejnění změny se formulář zobrazí na stránce kuchařky. Do tohoto souboru patří samotná adresa nasazení.
+1. Otevři Apps Script ze své soukromé přihlašovací tabulky přes **Rozšíření → Apps Script**. Do **Kód.gs** vlož celý obsah [Kucharka.gs](gas/Kucharka.gs) a ulož.
+2. V horním seznamu funkcí vyber **pripravKucharku** a klikni na **Spustit**. Přihlas se jako vlastník projektu a schval oprávnění k tabulkám, Disku a vnějším požadavkům. Funkce založí potřebné úložiště nebo použije stávající.
+3. V **Implementovat → Spravovat implementace** uprav tužkou existující webovou aplikaci. Vyber **Nová verze**, **Provést jako Já** a **Kdo má přístup Kdokoli**. Potvrď implementaci. Při prvním nasazení zvol **Nová implementace → Webová aplikace**.
+4. Adresa nasazení končící **/exec** patří do **endpoint** v [config.js](config.js). Po ověření lze tuto adresu otevřít v anonymním okně. Připravený Apps Script vrátí **ok: true** a **registration: true**. Poté znovu načti kuchařku a zvol přihlášení nebo registraci.
 
-Výchozí adresa webu je **https://martin-cht.github.io/kucharka/**. Pro vlastní doménu před uložením účtu nastav vlastnost skriptu **COOKBOOK_SITE_URL** na úplnou adresu kuchařky. V Google tabulce je účet na listu **Přístup**. Skript uloží HMAC-SHA-256 přihlašovacího jména a Argon2id hash hesla s náhodnou solí. Tajný klíč k ověření jména je ve vlastnostech Apps Scriptu. Tabulku ponech soukromou. Veřejná adresa webové aplikace zpřístupňuje formulář a ověřené operace s účtem.
+Google právě vyžaduje autorizaci, pokud na veřejné adrese místo odpovědi aplikace vidíš **Authorization needed**. Vlastník schvaluje potřebné rozsahy při spuštění **pripravKucharku** přímo z editoru. Přihlašovací tabulku i tabulku receptů ponech soukromé.
 
-Při prvním nastavení skript připraví samostatnou tabulku receptů a soukromou složku pro fotky a videa. Přístup lze změnit i později ve stejné nabídce v Google tabulce. Nové údaje ukončí stará přihlášení.
-
-### Aktualizace původního Apps Scriptu
-
-Pokud už máš kuchařku připojenou a synchronizuješ recepty, aktualizuj **stejný projekt Apps Scriptu**. Vlož celý nový kód, ulož jej, v **Nasadit → Spravovat nasazení** uprav existující nasazení a vyber **Nová verze**. Dosaď stejnou adresu **/exec** do **config.js**. Při prvním úspěšném přihlášení skript převede dříve uložené jméno na HMAC a ponechá dosavadní hash hesla.
+Výchozí adresa je **https://martin-cht.github.io/kucharka/**. Pro vlastní adresu nastav **COOKBOOK_SITE_URL** ve vlastnostech Apps Scriptu. List **Přístup** obsahuje HMAC přihlašovacího jména, Argon2id hash hesla s náhodnou solí a ID účtu. Nové účty mají oddělené listy receptů a oddělené složky pro přílohy. Původní online účet používá svůj dosavadní list a složku. U nových účtů se složka vytvoří při prvním nahrání přílohy.
 
 ## Místní kuchařka a zálohy
 

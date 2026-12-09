@@ -112,8 +112,8 @@
       window.addEventListener('message', this.onMessage);
       this.frameReady = new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
+          reject(new Error('Google spojení se nepodařilo navázat. Vlastník kuchařky může ověřit autorizaci Apps Scriptu.'));
           this.closeRelay();
-          reject(new Error('Google spojení se nepodařilo navázat. Ověř webovou adresu v nastavení Apps Scriptu.'));
         }, 12000);
         this.ready = () => { clearTimeout(timer); resolve(); };
         this.abortRelay = () => { clearTimeout(timer); reject(new Error('Připojení bylo ukončeno.')); };

@@ -128,17 +128,19 @@
     return account;
   }
 
-  async function link(url, name, currentId) {
+  async function link(url, name, currentId, accountId) {
     let profile;
     await S.ledger(catalogKey, state => {
       const profiles = state.profiles ??= [];
-      const current = profiles.find(row => row.id === currentId);
-      profile = current || profiles.find(row => row.cloud === url);
+      const matches = row => row.cloud === url && (row.cloudAccount || 'legacy') === accountId;
+      const current = profiles.find(row => row.id === currentId && (!row.cloud || matches(row)));
+      profile = current || profiles.find(matches);
       if (!profile) {
         profile = { id: M.id(), name };
         profiles.push(profile);
       }
       profile.cloud = url;
+      profile.cloudAccount = accountId;
       profile.cloudName = name;
       if (!profile.secret) profile.name = name;
     });

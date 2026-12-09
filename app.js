@@ -164,7 +164,7 @@
     state.profile = profile;
     state.vault = raw;
     state.filter = defaultFilter();
-    const scope = api ? 'google:' + api.url : raw ? P.scope(profile.id) : 'ukazka:v2';
+    const scope = api ? 'google:' + api.url + (api.accountId === 'legacy' ? '' : ':' + api.accountId) : raw ? P.scope(profile.id) : 'ukazka:v2';
     const store = new S.Store(scope, api, raw ? P.reader(raw) : S.ledger);
     state.store = store;
     store.addEventListener('change', () => { if (state.store === store) onStoreChange(); });
@@ -201,11 +201,12 @@
     document.title = 'Moje kuchařka';
     $('#entryTitle').focus({ preventScroll: true });
     window.scrollTo(0, 0);
-    if (mode === 'online') {
+    if (mode === 'online' || mode === 'register') {
+      const registering = mode === 'register';
       const host = $('#onlineCredentials');
-      securePage('auth', { url: hint, host }).catch(error => {
+      securePage(registering ? 'register' : 'auth', { url: hint, host }).catch(error => {
         if (error.name === 'AbortError' || !host.isConnected) return;
-        host.innerHTML = V.button('entry-open-online', 'Zkusit přihlášení znovu', 'secondary large');
+        host.innerHTML = V.button(registering ? 'entry-register' : 'entry-open-online', 'Načíst formulář znovu', 'secondary large');
         fail(error);
       });
     }
@@ -392,7 +393,9 @@
     const api = state.api?.url === url ? state.api : new S.Connection(url);
     if (!options.host) status('Otevírám přihlášení…');
     try {
-      const info = await api.open();
+      // Na výchozí adrese otevři formulář rovnou. Přenášení dat začne až po ověření účtu.
+      const inline = Boolean(options.host && state.configured === url);
+      const info = inline ? { authFrame: true, site } : await api.open();
       controller.signal.throwIfAborted();
       if (addressKey(site) !== addressKey(info.site)) throw new Error('Google Apps Script je nastavený pro jinou adresu webu.');
       const { verifier, challenge } = await S.newChallenge();
@@ -944,6 +947,7 @@
     }
     if (action === 'entry-online-login') return securePage('auth');
     if (action === 'entry-open-online') return openEntry('online');
+    if (action === 'entry-register') return openEntry('register');
     if (action === 'entry-local-menu') return openEntry();
     if (action === 'entry-demo') {
       closeDialog();
@@ -1226,7 +1230,8 @@
     state.session = session;
     const api = new S.Connection(session.url);
     api.token = session.token;
-    const profile = await P.link(session.url, session.display, session.profile);
+    api.accountId = /^(legacy|[a-f0-9]{32})$/.test(session.accountId || '') ? session.accountId : 'legacy';
+    const profile = await P.link(session.url, session.display, session.profile, api.accountId);
     session.profile = profile.id;
     sessionStorage.removeItem(linkKey);
     state.suggested = '';

@@ -49,10 +49,15 @@
     } else if (mode === 'link') {
       title = 'Otevřít kuchařku z odkazu';
       body = `<p>Vlož odkaz, který sis zkopíroval z nastavení své kuchařky.</p>${linkForm({ hint: online })}`;
-    } else if (mode === 'online') {
-      title = 'Přihlášení do kuchařky';
-      body = `<p>Zadej své přihlašovací jméno a heslo.</p>
-        <div class="credentials-host" id="onlineCredentials"><p class="hint" role="status">Načítám přihlášení…</p></div>
+    } else if (mode === 'online' || mode === 'register') {
+      const registering = mode === 'register';
+      title = registering ? 'Vytvoř si účet' : 'Přihlášení do kuchařky';
+      body = `<div class="actions online-actions" role="group" aria-label="Přístup do kuchařky">
+        ${B('entry-open-online','Přihlásit se',registering ? 'secondary' : 'primary','aria-pressed="' + !registering + '"')}
+        ${B('entry-register','Vytvořit účet',registering ? 'primary' : 'secondary','aria-pressed="' + registering + '"')}
+        </div>
+        <p>${registering ? 'Zvol si jméno a heslo pro vlastní kuchařku.' : 'Zadej jméno a heslo svého účtu.'}</p>
+        <div class="credentials-host" id="onlineCredentials"><p class="hint" role="status">Otevírám ${registering ? 'registraci' : 'přihlášení'} z Google Apps Scriptu…</p></div>
         ${action('entry-local-menu','Místní profily a ukázka','plain')}`;
     } else if (mode === 'login') {
       title = profiles.length ? 'Vyber svoji kuchařku' : 'Přihlášení';
@@ -67,7 +72,7 @@
           : action('entry-create','Vytvořit vlastní kuchařku') + action(online ? 'entry-open-online' : 'entry-login', 'Přihlásit se','secondary')}
         ${action('entry-demo','Prohlédnout ukázku','plain')}</div>`;
     }
-    const back = mode === 'start' || mode === 'online' ? '' : `<div class="entry-back">${B(mode === 'unlock' ? 'entry-login' : 'entry-start','‹ Zpět','plain')}</div>`;
+    const back = ['start','online','register'].includes(mode) ? '' : `<div class="entry-back">${B(mode === 'unlock' ? 'entry-login' : 'entry-start','‹ Zpět','plain')}</div>`;
     return `<article class="entry-card">
       <div class="entry-content">${back}
         <h1 id="entryTitle" tabindex="-1">${title}</h1>
