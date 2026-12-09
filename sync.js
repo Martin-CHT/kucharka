@@ -160,7 +160,8 @@
       try {
         data = checked(await this.direct(request, 9000));
         this.transport = this.direct;
-      } catch {
+      } catch (error) {
+        if (error instanceof ApiError && error.code !== 'TRANSPORT') throw error;
         data = checked(await this.relay(request, 15000));
         this.transport = this.relay;
       }

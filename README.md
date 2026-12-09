@@ -1,47 +1,34 @@
 # Moje kuchařka
 
-## Začni hned
+## Přihlášení jménem a heslem
 
-1. Rozbal balíček a otevři **index.html**. Klikni na **Vytvořit vlastní kuchařku**.
-2. Vyplň jméno a zvol heslo o délce alespoň 12 znaků. Můžeš použít i krátkou větu. U hesla jde přepnout **Ukázat** a **Skrýt**.
-3. Klikni na **Vytvořit moji kuchařku**. Můžeš rovnou přidávat recepty a měnit název kuchařky v **Nastavení**.
+Online kuchařka používá jeden účet. Po propojení se přihlašovací formulář objeví přímo na úvodní stránce. Na každém telefonu či počítači stačí otevřít stejnou adresu webu a zadat jméno a heslo.
 
-Místní profily a recepty jsou uložené v prohlížeči na daném zařízení. Svoje recepty otevřeš přes **Přihlásit se**. Když je tu víc profilů, nejprve vyber své jméno. Kuchařka zůstává otevřená při obnovení stejné karty. Zavřeš ji pomocí **Nastavení → Odhlásit se**. Kuchařka podporuje i více samostatných místních profilů na jednom zařízení.
+Vlastník kuchařky nastaví přístup jednou.
 
-V **Nastavení → Změnit heslo** zadáš současné a nové heslo. V **Další nastavení → Stáhnout zálohu receptů** získáš soubor s recepty, poznámkami, složkami a štítky. **Přidat recepty ze zálohy** je načte do otevřené místní kuchařky. Záloha obsahuje samotný obsah receptů v čitelné podobě. Ulož si ji tam, kde ji později najdeš.
+1. Otevři svoji Google tabulku pro přihlášení nebo založ novou soukromou tabulku. Vyber **Rozšíření → Apps Script**.
+2. Do výchozího souboru **Code.gs** vlož celý obsah [Kucharka.gs](gas/Kucharka.gs) a projekt ulož. Pak obnov stránku Google tabulky.
+3. V Google tabulce zvol **Kuchařka → Nastavit přihlášení**. Potvrď oprávnění pro svůj skript, zadej jméno a alespoň 12znakové heslo a stiskni **Uložit přihlášení**.
+4. V editoru Apps Scriptu vyber **Nasadit → Nové nasazení → Webová aplikace**. Nastav **Spouštět jako Já** a u **Kdo má přístup** zvol **Kdokoli**, včetně návštěvníků bez účtu Google. Potvrď vydání a zkopíruj adresu končící **/exec**.
+5. Adresu nastav jednou v souboru [config.js](config.js) do hodnoty **endpoint**. Po zveřejnění změny se formulář zobrazí na stránce kuchařky. Do tohoto souboru patří samotná adresa nasazení.
 
-První místní profil převezme původní místní kuchařku z předchozí verze v témže prohlížeči na téže adrese. Pokud kuchařku přesuneš na jinou adresu webu, použij zálohu nebo připojovací odkaz.
+Výchozí adresa webu je **https://martin-cht.github.io/kucharka/**. Pro vlastní doménu před uložením účtu nastav vlastnost skriptu **COOKBOOK_SITE_URL** na úplnou adresu kuchařky. V Google tabulce je účet na listu **Přístup**. Skript uloží HMAC-SHA-256 přihlašovacího jména a Argon2id hash hesla s náhodnou solí. Tajný klíč k ověření jména je ve vlastnostech Apps Scriptu. Tabulku ponech soukromou. Veřejná adresa webové aplikace zpřístupňuje formulář a ověřené operace s účtem.
 
-## Kuchařka na webu
+Při prvním nastavení skript připraví samostatnou tabulku receptů a soukromou složku pro fotky a videa. Přístup lze změnit i později ve stejné nabídce v Google tabulce. Nové údaje ukončí stará přihlášení.
 
-1. Rozbal ZIP. V kořeni repozitáře musí být **index.html**, ostatní webové soubory a složky **assets** a **gas**. Přenes také soubor **.nojekyll**. Při aktualizaci dřívějšího vydání přepiš soubory na stejné webové adrese.
-2. V repozitáři otevři **Settings → Pages → Build and deployment**. Zvol **Deploy from a branch**, svoji hlavní větev a složku **/ (root)**.
-3. Otevři zveřejněnou adresu z nastavení Pages. U projektového webu se typicky podobá **https://uzivatel.github.io/kucharka/**. Pro běžnou práci stačí otevřít tuto adresu a založit místní profil.
+### Aktualizace původního Apps Scriptu
 
-## Recepty na více zařízeních
+Pokud už máš kuchařku připojenou a synchronizuješ recepty, aktualizuj **stejný projekt Apps Scriptu**. Vlož celý nový kód, ulož jej, v **Nasadit → Spravovat nasazení** uprav existující nasazení a vyber **Nová verze**. Dosaď stejnou adresu **/exec** do **config.js**. Při prvním úspěšném přihlášení skript převede dříve uložené jméno na HMAC a ponechá dosavadní hash hesla.
 
-### Když už máš odkaz
+## Místní kuchařka a zálohy
 
-Na druhém telefonu či počítači otevři připojovací odkaz. Stiskni **Přejít k přihlášení**, zadej jméno a heslo své online kuchařky a zvol **Otevřít kuchařku**. Zůstaň přitom ve stejné kartě. Příště najdeš profil také přes **Přihlásit se**.
+Soubor **index.html** můžeš otevřít i přímo z disku. Vytvoření vlastního profilu umožní uložit recepty v prohlížeči na daném zařízení. Když máš víc místních profilů, při přihlášení vybereš své jméno. Místní profily a ukázku otevřeš také z online přihlašovací obrazovky. První místní profil převezme původní místní recepty ve stejném prohlížeči na téže adrese.
 
-Pokud už máš kuchařku v prohlížeči otevřenou, připojovací odkaz najdeš v **Nastavení → Otevřít na dalším zařízení**. Odkaz pomůže najít správnou kuchařku. Přístup k receptům ověří přihlášení. Fungují také adresy dříve připojených Google Apps Scriptů končící **/exec**.
+V **Nastavení → Změnit heslo** zadáš současné a nové heslo. V **Další nastavení → Stáhnout zálohu receptů** získáš soubor s recepty, poznámkami, složkami a štítky. **Přidat recepty ze zálohy** je načte do otevřené místní kuchařky. Soubor zálohy obsahuje recepty v čitelné podobě.
 
-### První připojení Disku
+## Zveřejnění webu
 
-Tuto část provádí vlastník kuchařky jednou. Ostatním zařízením pak stačí připojovací odkaz a přihlášení.
-
-1. Na zveřejněné adrese se přihlas do místní kuchařky. Otevři **Nastavení → Připojit Google Disk → Odkaz ještě nemám**.
-2. Klikni na **Zkopírovat můj kód**. Kuchařka do něj přidá svou webovou adresu a ověření pro první připojení. Pokud prohlížeč schránku zablokuje, ukáže označený text ke zkopírování.
-3. Klikni na **Otevřít Apps Script** a zvol **Nový projekt**. V editoru vyber celý výchozí ukázkový kód a vlož místo něj připravený kód z kuchařky. Ulož projekt, například pod názvem *Moje kuchařka*.
-4. Vpravo nahoře vyber **Nasadit → Nové nasazení** a typ **Webová aplikace**. Nastav **Spouštět jako Já** a u **Kdo má přístup** zvol **Kdokoli** s možností přístupu bez účtu Google. Potvrď oprávnění k vlastnímu Disku a tabulkám. Pracovní nebo školní účet může tento typ nasazení omezit.
-5. Zkopíruj adresu webové aplikace končící **/exec**. Vlož ji do pole **Odkaz ke kuchařce** ve stejné kartě a zvol **Připojit kuchařku**. Chceš-li vzít vlastní recepty s sebou, ponech zaškrtnuté **Přidat k ní moje recepty z tohoto zařízení**.
-6. V Google formuláři potvrď jméno, zvol heslo pro online kuchařku a stiskni **Připravit online kuchařku**. Můžeš použít stejné heslo jako v místním profilu. Po dokončení klikni na **Otevřít kuchařku**.
-
-Google vytvoří složku **Moje kuchařka** s tabulkou receptů, samostatnou tabulkou pro hash hesla se solí a složkou **Fotky a videa**. Složka i tabulky zůstávají soukromé. Jedno Google nasazení obsluhuje jednu osobní kuchařku a její účet. Pro jinou online kuchařku použij samostatné nasazení.
-
-Ve složce **gas** je samostatný **Kucharka.gs** se vším, co nový projekt Apps Script potřebuje. K prvnímu připojení použij tlačítko **Zkopírovat můj kód**, aby se do něj doplnila adresa a jednorázové ověření. Stávající online kuchařka z předchozí verze funguje se svou dosavadní adresou a přihlašovacími údaji. Její původní server dál ovládá své dvě tabulky a složku.
-
-Pro místní zkoušku propojení může vlastník spustit **python -m http.server 8000** ve složce webu, otevřít **http://localhost:8000/** a zkopírovat připravený kód z té adresy.
+V repozitáři otevři **Settings → Pages → Build and deployment**. Zvol **Deploy from a branch**, svoji hlavní větev a složku **/ (root)**. Kořen repozitáře obsahuje **index.html**, ostatní webové soubory a složky **assets** a **gas**. Pro vývoj na počítači můžeš web spustit příkazem **python -m http.server 8000** a otevřít **http://localhost:8000/**.
 
 ## Další nastavení
 

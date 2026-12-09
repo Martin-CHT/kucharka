@@ -2,6 +2,10 @@ const APP_ = 'moje-kucharka-v1';
 const INSTALL_ = /* VYPLNÍ KUCHAŘKA */ null;
 const DATA_TAB_ = 'Kuchařka';
 const AUTH_TAB_ = 'Přístup';
+const AUTH_COLUMNS_ = ['Hash jména', 'Algoritmus hesla', 'Sůl', 'Hash hesla', 'Změněno'];
+const DEFAULT_SITE_ = 'https://martin-cht.github.io/kucharka/';
+const NAME_KEY_ = 'COOKBOOK_NAME_KEY';
+const OWNER_TICKET_ = 'COOKBOOK_OWNER_TICKET';
 const ALG_ = 'argon2id-m19456-t2-p1-v1';
 const DEFAULT_MODEL_ = 'openai/gpt-oss-20b';
 const MODELS_ = [DEFAULT_MODEL_, 'openai/gpt-oss-120b'];
@@ -19,11 +23,11 @@ function setupCookbook_() {
   const folder = DriveApp.getFolderById(config.folder);
   folder.getName();
   const data = tab_(config.data, DATA_TAB_, ['Klíč', 'Revize', 'Operace', 'JSON'], true);
-  const auth = tab_(config.auth, AUTH_TAB_, ['Uživatel', 'Algoritmus', 'Sůl', 'Hash', 'Změněno'], true);
+  const auth = tab_(config.auth, AUTH_TAB_, AUTH_COLUMNS_, true);
   const salt = random_();
   const passwordHash = hashPassword_(password, salt);
   lock_(() => {
-    auth.getRange(2, 1, 1, 5).setValues([[username, ALG_, salt, passwordHash, new Date().toISOString()]]);
+    writeAccount_(auth, props, username, salt, passwordHash);
     SpreadsheetApp.flush();
     revokeSessions_(props);
     props.deleteProperty('COOKBOOK_SETUP_PASSWORD');
@@ -31,6 +35,65 @@ function setupCookbook_() {
     CacheService.getScriptCache().remove('login-attempts-v1');
   });
   return 'Kuchařka připravena. Datová karta: ' + data.getName();
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Kuchařka')
+    .addItem('Nastavit přihlášení', 'otevritNastaveniPrihlaseni')
+    .addToUi();
+}
+
+function otevritNastaveniPrihlaseni() {
+  const ui = SpreadsheetApp.getUi();
+  const sheet = SpreadsheetApp.getActiveSpreadsheet();
+  if (!sheet) throw new Error('Otevři Apps Script přímo z Google tabulky pro přihlášení.');
+  const ticket = random_();
+  lock_(() => props_().setProperty(OWNER_TICKET_, JSON.stringify({
+    sheet: sheet.getId(), digest: digest_(ticket), expires: Date.now() + 15 * 60 * 1000
+  })));
+  const form = HtmlService.createTemplate(OWNER_HTML_);
+  form.ticket = ticket;
+  form.site = siteConfig_().site;
+  ui.showModalDialog(form.evaluate().setWidth(470).setHeight(535), 'Přihlášení do kuchařky');
+}
+
+function accountTicket_(props, sheet, ticket) {
+  const saved = JSON.parse(props.getProperty(OWNER_TICKET_) || 'null');
+  if (!sheet || typeof ticket !== 'string' || !/^[a-f0-9]{64}$/.test(ticket) || !saved ||
+      saved.expires < Date.now() || saved.sheet !== sheet.getId() || !equal_(saved.digest, digest_(ticket))) {
+    fail_('SETUP', 'Otevři znovu Kuchařka → Nastavit přihlášení přímo v Google tabulce.');
+  }
+}
+
+function saveAccountFromSheet(username, password, repeat, ticket) {
+  return reply_(() => {
+    const sheet = SpreadsheetApp.getActiveSpreadsheet();
+    const props = props_();
+    accountTicket_(props, sheet, ticket);
+    const name = username_(username);
+    checkNewPassword_(password, repeat);
+    const salt = random_();
+    const hash = hashPassword_(password, salt);
+    return lock_(() => {
+      accountTicket_(props, sheet, ticket);
+      const dataId = props.getProperty('COOKBOOK_DATA_SHEET_ID');
+      const authId = props.getProperty('COOKBOOK_AUTH_SHEET_ID');
+      if (dataId === sheet.getId()) fail_('SETUP', 'Pro přihlášení použij vlastní tabulku vedle tabulky s recepty.');
+      if (authId && authId !== sheet.getId()) fail_('SETUP', 'Tento skript už má připojenou jinou tabulku pro přihlášení.');
+      const site = siteConfig_().site;
+      const data = provisionStorage_(props);
+      tab_(data, DATA_TAB_, ['Klíč', 'Revize', 'Operace', 'JSON'], true);
+      writeAccount_(tab_(sheet.getId(), AUTH_TAB_, AUTH_COLUMNS_, true), props, name, salt, hash);
+      SpreadsheetApp.flush();
+      props.setProperty('COOKBOOK_AUTH_SHEET_ID', sheet.getId());
+      props.setProperty('COOKBOOK_SITE_URL', site);
+      props.setProperty('COOKBOOK_BOOTSTRAP', 'done');
+      props.deleteProperty(OWNER_TICKET_);
+      revokeSessions_(props);
+      CacheService.getScriptCache().remove('login-attempts-v1');
+      return true;
+    });
+  });
 }
 
 function doGet(event) {
@@ -47,7 +110,11 @@ function doGet(event) {
       page.challenge = p.challenge;
       page.returnUrl = info.site;
       page.display = typeof p.name === 'string' ? p.name.slice(0, 64) : '';
-      return page.evaluate().setTitle('Moje kuchařka').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+      page.origin = info.origin;
+      page.frame = typeof p.frame === 'string' && /^[a-f0-9]{40}$/.test(p.frame) ? p.frame : '';
+      if (p.frame && !page.frame) fail_('INPUT', 'Neplatný přihlašovací formulář.');
+      const output = page.evaluate().setTitle('Moje kuchařka').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+      return page.frame ? output.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL) : output;
     }
     if (p.view === 'relay') {
       if (!/^[a-f0-9]{40}$/.test(p.nonce || '')) fail_('INPUT', 'Neplatný požadavek.');
@@ -73,7 +140,10 @@ function apiFromRelay(request) {
 }
 
 function loginFromPage(username, password, challenge) {
-  return reply_(() => issueGrant_(verify_(username, password), challenge));
+  return reply_(() => {
+    checkChallenge_(challenge);
+    return issueGrant_(verify_(username, password), challenge);
+  });
 }
 
 function saveGroqFromPage(username, password, challenge, key, model, remove) {
@@ -123,6 +193,32 @@ function provision_(props, property, create) {
   return id;
 }
 
+function provisionStorage_(props) {
+  const data = props.getProperty('COOKBOOK_DATA_SHEET_ID');
+  if (data && props.getProperty('COOKBOOK_MEDIA_FOLDER_ID')) return data;
+  const root = DriveApp.getFolderById(provision_(props, 'COOKBOOK_HOME_FOLDER_ID', () => DriveApp.createFolder('Moje kuchařka').getId()));
+  provision_(props, 'COOKBOOK_MEDIA_FOLDER_ID', () => root.createFolder('Fotky a videa').getId());
+  return provision_(props, 'COOKBOOK_DATA_SHEET_ID', () => {
+    const id = SpreadsheetApp.create('Moje kuchařka – recepty').getId();
+    DriveApp.getFileById(id).moveTo(root);
+    return id;
+  });
+}
+
+function nameHash_(name, key) {
+  const canonical = name.normalize('NFKC').trim().toLowerCase();
+  const bytes = Utilities.computeHmacSha256Signature(canonical, key, Utilities.Charset.UTF_8);
+  return 'hmac256:' + Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '');
+}
+
+function writeAccount_(tab, props, username, salt, hash) {
+  const key = provision_(props, NAME_KEY_, random_);
+  tab.getRange(1, 1, 2, AUTH_COLUMNS_.length).setValues([
+    AUTH_COLUMNS_,
+    [nameHash_(username, key), ALG_, salt, hash, new Date().toISOString()]
+  ]);
+}
+
 function activateCookbookFromPage(rawName, password, repeat, challenge, setupCode) {
   return reply_(() => {
     checkChallenge_(challenge);
@@ -139,18 +235,14 @@ function activateCookbookFromPage(rawName, password, repeat, challenge, setupCod
       const props = props_();
       props.setProperty('COOKBOOK_BOOTSTRAP', 'pending');
       props.setProperty('COOKBOOK_SITE_URL', site);
-      const root = DriveApp.getFolderById(provision_(props, 'COOKBOOK_HOME_FOLDER_ID', () => DriveApp.createFolder('Moje kuchařka').getId()));
-      provision_(props, 'COOKBOOK_MEDIA_FOLDER_ID', () => root.createFolder('Fotky a videa').getId());
-      const spreadsheet = (property, title) => {
-        const id = provision_(props, property, () => SpreadsheetApp.create(title).getId());
-        DriveApp.getFileById(id).moveTo(root);
+      const data = provisionStorage_(props);
+      const auth = provision_(props, 'COOKBOOK_AUTH_SHEET_ID', () => {
+        const id = SpreadsheetApp.create('Moje kuchařka – přihlášení').getId();
+        DriveApp.getFileById(id).moveTo(DriveApp.getFolderById(props.getProperty('COOKBOOK_HOME_FOLDER_ID')));
         return id;
-      };
-      const data = spreadsheet('COOKBOOK_DATA_SHEET_ID', 'Moje kuchařka – recepty');
-      const auth = spreadsheet('COOKBOOK_AUTH_SHEET_ID', 'Moje kuchařka – přihlášení');
+      });
       tab_(data, DATA_TAB_, ['Klíč', 'Revize', 'Operace', 'JSON'], true);
-      tab_(auth, AUTH_TAB_, ['Uživatel', 'Algoritmus', 'Sůl', 'Hash', 'Změněno'], true)
-        .getRange(2, 1, 1, 5).setValues([[username, ALG_, salt, hash, new Date().toISOString()]]);
+      writeAccount_(tab_(auth, AUTH_TAB_, AUTH_COLUMNS_, true), props, username, salt, hash);
       SpreadsheetApp.flush();
       props.setProperty('COOKBOOK_BOOTSTRAP', 'done');
     });
@@ -172,10 +264,10 @@ function changePasswordFromPage(username, oldPassword, password, repeat, challen
     const salt = random_();
     const hash = hashPassword_(password, salt);
     lock_(() => {
-      const row = tab_(config_().auth, AUTH_TAB_).getRange(2, 1, 1, 5);
-      const present = row.getValues()[0];
+      const tab = tab_(config_().auth, AUTH_TAB_);
+      const present = tab.getRange(2, 1, 1, 5).getValues()[0];
       if (!equal_(user.version, digest_(String(present[3])))) fail_('AUTH', 'Heslo se mezitím změnilo. Otevři nastavení znovu.');
-      row.setValues([[user.display, ALG_, salt, hash, new Date().toISOString()]]);
+      writeAccount_(tab, props_(), user.display, salt, hash);
       SpreadsheetApp.flush();
       revokeSessions_(props_());
     });
@@ -188,7 +280,7 @@ function dispatch_(request) {
   if (request.action === 'ping') {
     const needsSetup = needsSetup_();
     const info = needsSetup ? siteConfig_() : config_();
-    return { service: APP_, site: info.site, limit: MEDIA_LIMIT_, needsSetup, passwordChange: true };
+    return { service: APP_, site: info.site, limit: MEDIA_LIMIT_, needsSetup, passwordChange: true, authFrame: true };
   }
   if (request.action === 'exchange') return exchange_(request);
   authorize_(request.token);
@@ -213,7 +305,7 @@ function dispatch_(request) {
 }
 
 function siteConfig_(v = props_().getProperties()) {
-  const site = (v.COOKBOOK_SITE_URL || INSTALL_?.site || '').trim();
+  const site = (v.COOKBOOK_SITE_URL || INSTALL_?.site || DEFAULT_SITE_).trim();
   const match = site.match(/^(https:\/\/[a-z0-9.-]+(?::\d+)?|http:\/\/localhost(?::\d+)?)(\/[A-Za-z0-9._\/~%+-]*)?$/i);
   if (!match) fail_('SETUP', 'Kód zkopíruj z nastavení své kuchařky. Přidá se tak její webová adresa.');
   return { site, origin: match[1].toLowerCase() };
@@ -224,7 +316,7 @@ function config_() {
   const data = v.COOKBOOK_DATA_SHEET_ID || '';
   const auth = v.COOKBOOK_AUTH_SHEET_ID || '';
   const folder = v.COOKBOOK_MEDIA_FOLDER_ID || '';
-  if (![data, auth, folder].every(x => /^[A-Za-z0-9_-]{10,150}$/.test(x)) || data === auth) fail_('SETUP', 'Připojení Google Disku dokonči v nastavení kuchařky.');
+  if (![data, auth, folder].every(x => /^[A-Za-z0-9_-]{10,150}$/.test(x)) || data === auth) fail_('SETUP', 'Přihlášení dokonči v Google tabulce přes Kuchařka → Nastavit přihlášení.');
   return { data, auth, folder, ...siteConfig_(v) };
 }
 
@@ -276,15 +368,29 @@ function verify_(username, password) {
     active.count++;
     cache.put('login-attempts-v1', JSON.stringify(active), 65);
   });
-  const result = tab_(config_().auth, AUTH_TAB_).getRange(2, 1, 1, 4).getValues()[0].map(String);
-  const [stored, algorithm, salt, hash] = result;
-  if (!stored || algorithm !== ALG_ || !salt || !hash) fail_('SETUP', 'V Apps Scriptu spusť funkci setupCookbook_.');
-  const match = equal_(hashPassword_(password, salt), hash);
-  if (!match || stored.normalize('NFKC').toLowerCase() !== username.normalize('NFKC').trim().toLowerCase()) {
-    fail_('AUTH', 'Jméno nebo heslo není správné.');
+  const tab = tab_(config_().auth, AUTH_TAB_);
+  const [stored, algorithm, salt, hash] = tab.getRange(2, 1, 1, 4).getValues()[0].map(String);
+  if (!stored || algorithm !== ALG_ || !salt || !hash) fail_('SETUP', 'V Google tabulce otevři Kuchařka → Nastavit přihlášení.');
+  const display = username.normalize('NFKC').trim();
+  const canonical = display.toLowerCase();
+  const migrated = stored.startsWith('hmac256:');
+  const props = props_();
+  const key = props.getProperty(NAME_KEY_);
+  if (migrated && !key) fail_('SETUP', 'V Google tabulce nastav přihlášení znovu.');
+  const correctName = migrated ? equal_(stored, nameHash_(display, key)) : equal_(stored.normalize('NFKC').toLowerCase(), canonical);
+  const correctPassword = equal_(hashPassword_(password, salt), hash);
+  if (!correctName || !correctPassword) fail_('AUTH', 'Jméno nebo heslo není správné.');
+  if (!migrated) {
+    lock_(() => {
+      const current = tab.getRange(2, 1, 1, 4).getValues()[0].map(String);
+      if (equal_(current[0], stored) && equal_(current[3], hash)) {
+        writeAccount_(tab, props, display, salt, hash);
+        SpreadsheetApp.flush();
+      }
+    });
   }
   cache.remove('login-attempts-v1');
-  return { display: stored, version: digest_(hash) };
+  return { display: migrated ? display : stored, version: digest_(hash) };
 }
 
 function issueGrant_(user, challenge) {
@@ -296,7 +402,7 @@ function issueGrant_(user, challenge) {
     prune_(store);
     store.setProperty('grant:' + digest_(grant), JSON.stringify({ challenge, user, expires: Date.now() + 180000 }));
   });
-  return { returnUrl: info.site + '#auth=' + grant };
+  return { code: grant, returnUrl: info.site + '#auth=' + grant };
 }
 
 function exchange_(request) {
@@ -527,7 +633,9 @@ function reply_(work) {
 
 function json_(value) { return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON); }
 
-const SECURE_HTML_ = "<!DOCTYPE html>\n<html lang=\"cs\">\n<head>\n  <meta charset=\"utf-8\">\n  <base target=\"_top\">\n  <style>\n    *{box-sizing:border-box}\n    body{margin:0;padding:16px;min-height:100vh;display:grid;place-items:center;background:#f8f6ee;color:#223a31;font:17px/1.49 system-ui,sans-serif}\n    main{width:min(100%,520px);padding:clamp(20px,5vw,39px);border:1px solid #ded9cc;border-radius:20px;background:#fffdf9;box-shadow:0 12px 50px #23452b14}\n    h1{font:500 clamp(31px,6vw,41px)/1.12 Georgia,serif;margin:0 0 12px}p{margin:0 0 16px;color:#4f6257}\n    label{display:block;margin:11px 0 4px;font-weight:680}\n    input:not([type=checkbox]),select{display:block;width:100%;padding:11px 12px;min-width:0;min-height:47px;border:1px solid #c9c4b8;border-radius:8px;font:inherit;color:#223a31;background:white}\n    input[type=checkbox]{accent-color:#254637}button,.continue{display:inline-flex;align-items:center;justify-content:center;min-height:47px;padding:10px 15px;border:1px solid #254637;border-radius:8px;background:#254637;color:white;font:650 16px system-ui;cursor:pointer;text-decoration:none}\n    button:disabled{opacity:.55;cursor:wait}.back{display:inline-block;margin-top:12px;color:#315d4a}.error{color:#932f26;white-space:pre-wrap}[hidden]{display:none!important}.hint{font-size:.875rem;overflow-wrap:anywhere}\n    .password{display:flex;align-items:stretch;gap:7px}.password button{border-color:#c9c4b8;background:#f7f5eb;color:#254637;min-width:70px}\n    #submit{margin-top:16px;width:100%}#error{background:#f5e8dc;padding:9px 10px;margin:14px 0 0;border-radius:8px}\n    .progress{margin:14px 0 0}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #9c4a34;outline-offset:3px}\n  </style>\n</head>\n<body>\n  <main data-mode=\"<?= mode ?>\" data-challenge=\"<?= challenge ?>\">\n    <h1><?= { auth: 'Přihlásit se do kuchařky', activate: 'Připojit kuchařku ke Googlu', groq: 'Připojit Groq', password: 'Změnit heslo' }[mode] ?></h1>\n    <p class=\"hint\"><?= mode === 'activate' ? 'Po uložení Google připraví tvoje tabulky a složku pro fotky a videa.' : '' ?></p>\n    <form id=\"form\">\n      <label for=\"username\">Tvé jméno</label>\n      <input id=\"username\" name=\"username\" maxlength=\"64\" autocomplete=\"username\" value=\"<?= display ?>\" required>\n      <label for=\"password\"><?= mode === 'activate' ? 'Vymysli si heslo pro online kuchařku' : mode === 'password' ? 'Současné heslo' : 'Tvé heslo' ?></label>\n      <div class=\"password\"><input id=\"password\" name=\"password\" maxlength=\"256\" type=\"password\" autocomplete=\"<?= mode === 'activate' ? 'new-password' : 'current-password' ?>\" required>\n        <button type=\"button\" aria-controls=\"password\" aria-label=\"Ukázat heslo\" aria-pressed=\"false\">Ukázat</button></div>\n      <? if (mode === 'password') { ?>\n        <label for=\"new\">Nové heslo</label>\n        <div class=\"password\"><input id=\"new\" name=\"new\" maxlength=\"256\" minlength=\"12\" type=\"password\" autocomplete=\"new-password\" required>\n          <button type=\"button\" aria-controls=\"new\" aria-label=\"Ukázat nové heslo\" aria-pressed=\"false\">Ukázat</button></div>\n      <? } ?>\n      <? if (mode === 'activate' || mode === 'password') { ?>\n        <p class=\"hint\" style=\"margin:5px 0\">Alespoň 12 znaků. Můžeš použít i krátkou větu.</p>\n        <label for=\"repeat\">Napiš nové heslo ještě jednou</label>\n        <div class=\"password\"><input id=\"repeat\" name=\"repeat\" maxlength=\"256\" minlength=\"12\" type=\"password\" autocomplete=\"new-password\" required>\n          <button type=\"button\" aria-controls=\"repeat\" aria-label=\"Ukázat zopakované heslo\" aria-pressed=\"false\">Ukázat</button></div>\n      <? } ?>\n      <? if (mode === 'groq') { ?>\n        <label for=\"key\">API klíč Groq</label><input id=\"key\" name=\"key\" type=\"password\" maxlength=\"260\" autocomplete=\"off\" placeholder=\"gsk_…\">\n        <p class=\"hint\">Při změně samotného modelu může klíč zůstat prázdný.</p>\n        <label for=\"model\">Model</label><select id=\"model\" name=\"model\"><option value=\"openai/gpt-oss-20b\">GPT-OSS 20B</option><option value=\"openai/gpt-oss-120b\">GPT-OSS 120B</option></select>\n        <label class=\"hint\"><input name=\"remove\" type=\"checkbox\"> Odstranit uložený klíč</label>\n      <? } ?>\n      <p class=\"error\" role=\"alert\" id=\"error\" hidden></p>\n      <p class=\"progress\" role=\"status\" id=\"progress\" hidden></p>\n      <button id=\"submit\" type=\"submit\"><?= { auth: 'Přihlásit se', activate: 'Připravit online kuchařku', groq: 'Uložit nastavení', password: 'Uložit nové heslo' }[mode] ?></button>\n    </form>\n    <p id=\"complete\" hidden>Připraveno. Pokračuj do své kuchařky.</p>\n    <a class=\"continue\" id=\"continue\" target=\"_top\" hidden>Otevřít kuchařku</a>\n    <a href=\"<?= returnUrl ?>\" class=\"back\" target=\"_top\" id=\"cancel\">‹ Zpět do kuchařky</a>\n    <p class=\"hint\" id=\"site\" style=\"margin:16px 0 0\"><?= returnUrl ?></p>\n  </main>\n  <script>\n    const page = document.querySelector('main');\n    const form = document.querySelector('#form');\n    const submit = document.querySelector('#submit');\n    const error = document.querySelector('#error');\n    const progress = document.querySelector('#progress');\n    const mode = page.dataset.mode;\n    let setupCode = '';\n\n    function stop(message) {\n      submit.disabled = false;\n      progress.hidden = true;\n      error.hidden = false;\n      error.textContent = message;\n    }\n\n    if (mode === 'activate') {\n      submit.disabled = true;\n      google.script.url.getLocation(location => {\n        setupCode = new URLSearchParams((location.hash || '').replace(/^#/, '')).get('kod') || '';\n        if (!/^[A-Za-z0-9_-]{43}$/.test(setupCode)) {\n          stop('Pro první propojení se vrať do nastavení kuchařky a otevři formulář odtamtud.');\n          submit.disabled = true;\n        } else submit.disabled = false;\n      });\n    }\n\n    document.querySelectorAll('button[aria-controls]').forEach(button => button.addEventListener('click', () => {\n      const field = document.getElementById(button.getAttribute('aria-controls'));\n      const shown = field.type === 'password';\n      field.type = shown ? 'text' : 'password';\n      button.setAttribute('aria-pressed', String(shown));\n      button.textContent = shown ? 'Skrýt' : 'Ukázat';\n    }));\n\n    form.addEventListener('submit', event => {\n      event.preventDefault();\n      error.hidden = true;\n      const fields = new FormData(form);\n      const username = fields.get('username');\n      const password = fields.get('password');\n      const repeat = fields.get('repeat');\n      const fresh = mode === 'password' ? fields.get('new') : password;\n      const challenge = page.dataset.challenge;\n      if ((mode === 'activate' || mode === 'password') && (fresh.length < 12 || fresh !== repeat)) {\n        stop(fresh.length < 12 ? 'Nové heslo musí mít alespoň 12 znaků.' : 'Obě nová hesla se musí shodovat.');\n        return;\n      }\n      submit.disabled = true;\n      progress.textContent = mode === 'activate' ? 'Vytvářím tvoje úložiště na Google Disku…' : 'Ověřuji údaje…';\n      progress.hidden = false;\n      const runner = google.script.run.withFailureHandler(() => stop('Google požadavek nedokončil. Zkus to znovu.')).withSuccessHandler(response => {\n        if (!response?.ok) {\n          stop(response?.message || 'Přihlášení se nepodařilo.');\n          return;\n        }\n        form.reset();\n        form.hidden = true;\n        document.querySelector('#complete').hidden = false;\n        document.querySelector('#cancel').hidden = true;\n        const next = document.querySelector('#continue');\n        next.href = response.data.returnUrl;\n        next.hidden = false;\n        next.focus();\n      });\n      if (mode === 'activate') runner.activateCookbookFromPage(username, password, repeat, challenge, setupCode);\n      else if (mode === 'password') runner.changePasswordFromPage(username, password, fresh, repeat, challenge);\n      else if (mode === 'groq') runner.saveGroqFromPage(username, password, challenge, fields.get('key') || '', fields.get('model'), fields.has('remove'));\n      else runner.loginFromPage(username, password, challenge);\n    });\n  </script>\n</body>\n</html>\n";
+const SECURE_HTML_ = "<!DOCTYPE html>\n<html lang=\"cs\">\n<head>\n  <meta charset=\"utf-8\">\n  <base target=\"_top\">\n  <style>\n    *{box-sizing:border-box}\n    body{margin:0;padding:16px;min-height:100vh;display:grid;place-items:center;background:#f8f6ee;color:#223a31;font:17px/1.49 system-ui,sans-serif}\n    main{width:min(100%,520px);padding:clamp(20px,5vw,39px);border:1px solid #ded9cc;border-radius:20px;background:#fffdf9;box-shadow:0 12px 50px #23452b14}\n    h1{font:500 clamp(31px,6vw,41px)/1.12 Georgia,serif;margin:0 0 12px}p{margin:0 0 16px;color:#4f6257}\n    label{display:block;margin:11px 0 4px;font-weight:680}\n    input:not([type=checkbox]),select{display:block;width:100%;padding:11px 12px;min-width:0;min-height:47px;border:1px solid #c9c4b8;border-radius:8px;font:inherit;color:#223a31;background:white}\n    input[type=checkbox]{accent-color:#254637}button,.continue{display:inline-flex;align-items:center;justify-content:center;min-height:47px;padding:10px 15px;border:1px solid #254637;border-radius:8px;background:#254637;color:white;font:650 16px system-ui;cursor:pointer;text-decoration:none}\n    button:disabled{opacity:.55;cursor:wait}.back{display:inline-block;margin-top:12px;color:#315d4a}.error{color:#932f26;white-space:pre-wrap}[hidden]{display:none!important}.hint{font-size:.875rem;overflow-wrap:anywhere}\n    .password{display:flex;align-items:stretch;gap:7px}.password button{border-color:#c9c4b8;background:#f7f5eb;color:#254637;min-width:70px}\n    #submit{margin-top:16px;width:100%}#error{background:#f5e8dc;padding:9px 10px;margin:14px 0 0;border-radius:8px}\n    body.embedded{display:block;min-height:0;padding:4px 3px;background:transparent}\n    body.embedded main{width:100%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}\n    body.embedded h1,body.embedded #cancel,body.embedded #site{display:none}\n    main>p:empty{display:none}\n    .progress{margin:14px 0 0}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #9c4a34;outline-offset:3px}\n  </style>\n</head>\n<body class=\"<?= frame ? 'embedded' : '' ?>\">\n  <main data-mode=\"<?= mode ?>\" data-challenge=\"<?= challenge ?>\" data-frame=\"<?= frame ?>\" data-origin=\"<?= origin ?>\">\n    <h1><?= { auth: 'Přihlásit se do kuchařky', activate: 'Připojit kuchařku ke Googlu', groq: 'Připojit Groq', password: 'Změnit heslo' }[mode] ?></h1>\n    <p class=\"hint\"><?= mode === 'activate' ? 'Po uložení Google připraví tvoje tabulky a složku pro fotky a videa.' : '' ?></p>\n    <form id=\"form\" hidden>\n      <label for=\"username\">Tvé jméno</label>\n      <input id=\"username\" name=\"username\" maxlength=\"64\" autocomplete=\"username\" value=\"<?= display ?>\" required>\n      <label for=\"password\"><?= mode === 'activate' ? 'Vymysli si heslo pro online kuchařku' : mode === 'password' ? 'Současné heslo' : 'Tvé heslo' ?></label>\n      <div class=\"password\"><input id=\"password\" name=\"password\" maxlength=\"256\" type=\"password\" autocomplete=\"<?= mode === 'activate' ? 'new-password' : 'current-password' ?>\" required>\n        <button type=\"button\" aria-controls=\"password\" aria-label=\"Ukázat heslo\" aria-pressed=\"false\">Ukázat</button></div>\n      <? if (mode === 'password') { ?>\n        <label for=\"new\">Nové heslo</label>\n        <div class=\"password\"><input id=\"new\" name=\"new\" maxlength=\"256\" minlength=\"12\" type=\"password\" autocomplete=\"new-password\" required>\n          <button type=\"button\" aria-controls=\"new\" aria-label=\"Ukázat nové heslo\" aria-pressed=\"false\">Ukázat</button></div>\n      <? } ?>\n      <? if (mode === 'activate' || mode === 'password') { ?>\n        <p class=\"hint\" style=\"margin:5px 0\">Alespoň 12 znaků. Můžeš použít i krátkou větu.</p>\n        <label for=\"repeat\">Napiš nové heslo ještě jednou</label>\n        <div class=\"password\"><input id=\"repeat\" name=\"repeat\" maxlength=\"256\" minlength=\"12\" type=\"password\" autocomplete=\"new-password\" required>\n          <button type=\"button\" aria-controls=\"repeat\" aria-label=\"Ukázat zopakované heslo\" aria-pressed=\"false\">Ukázat</button></div>\n      <? } ?>\n      <? if (mode === 'groq') { ?>\n        <label for=\"key\">API klíč Groq</label><input id=\"key\" name=\"key\" type=\"password\" maxlength=\"260\" autocomplete=\"off\" placeholder=\"gsk_…\">\n        <p class=\"hint\">Při změně samotného modelu může klíč zůstat prázdný.</p>\n        <label for=\"model\">Model</label><select id=\"model\" name=\"model\"><option value=\"openai/gpt-oss-20b\">GPT-OSS 20B</option><option value=\"openai/gpt-oss-120b\">GPT-OSS 120B</option></select>\n        <label class=\"hint\"><input name=\"remove\" type=\"checkbox\"> Odstranit uložený klíč</label>\n      <? } ?>\n      <p class=\"error\" role=\"alert\" id=\"error\" hidden></p>\n      <p class=\"progress\" role=\"status\" id=\"progress\" hidden></p>\n      <button id=\"submit\" type=\"submit\"><?= { auth: 'Přihlásit se', activate: 'Připravit online kuchařku', groq: 'Uložit nastavení', password: 'Uložit nové heslo' }[mode] ?></button>\n    </form>\n    <p id=\"complete\" hidden>Připraveno. Pokračuj do své kuchařky.</p>\n    <a class=\"continue\" id=\"continue\" target=\"_top\" hidden>Otevřít kuchařku</a>\n    <a href=\"<?= returnUrl ?>\" class=\"back\" target=\"_top\" id=\"cancel\">‹ Zpět do kuchařky</a>\n    <p class=\"hint\" id=\"site\" style=\"margin:16px 0 0\"><?= returnUrl ?></p>\n  </main>\n  <script>\n    const page = document.querySelector('main');\n    const form = document.querySelector('#form');\n    const submit = document.querySelector('#submit');\n    const error = document.querySelector('#error');\n    const progress = document.querySelector('#progress');\n    const { mode, frame, origin } = page.dataset;\n    const channel = 'moje-kucharka-auth-v1';\n    const send = message => window.top.postMessage({ app: channel, nonce: frame, ...message }, origin);\n    let setupCode = '';\n\n    function stop(message) {\n      submit.disabled = false;\n      progress.hidden = true;\n      error.hidden = false;\n      error.textContent = message;\n    }\n\n    if (frame) {\n      function receive(event) {\n        const message = event.data;\n        if (event.source !== window.top || event.origin !== origin || message?.app !== channel ||\n            message.nonce !== frame || message.type !== 'init') return;\n        window.removeEventListener('message', receive);\n        if (typeof message.display === 'string') form.elements.username.value = message.display.slice(0, 64);\n        setupCode = typeof message.setupCode === 'string' ? message.setupCode : '';\n        form.hidden = false;\n        const resize = () => send({ type: 'size', height: Math.ceil(page.getBoundingClientRect().bottom + 14) });\n        new ResizeObserver(resize).observe(page);\n        resize();\n      }\n      window.addEventListener('message', receive);\n      send({ type: 'ready' });\n    } else {\n      form.hidden = false;\n      if (mode === 'activate') {\n        submit.disabled = true;\n        google.script.url.getLocation(location => {\n          setupCode = new URLSearchParams((location.hash || '').replace(/^#/, '')).get('kod') || '';\n          if (!/^[A-Za-z0-9_-]{43}$/.test(setupCode)) {\n            stop('Pro první propojení se vrať do nastavení kuchařky a otevři formulář odtamtud.');\n            submit.disabled = true;\n          } else submit.disabled = false;\n        });\n      }\n    }\n\n    document.querySelectorAll('button[aria-controls]').forEach(button => button.addEventListener('click', () => {\n      const field = document.getElementById(button.getAttribute('aria-controls'));\n      const shown = field.type === 'password';\n      field.type = shown ? 'text' : 'password';\n      button.setAttribute('aria-pressed', String(shown));\n      button.textContent = shown ? 'Skrýt' : 'Ukázat';\n    }));\n\n    form.addEventListener('submit', event => {\n      event.preventDefault();\n      error.hidden = true;\n      const fields = new FormData(form);\n      const username = fields.get('username');\n      const password = fields.get('password');\n      const repeat = fields.get('repeat');\n      const fresh = mode === 'password' ? fields.get('new') : password;\n      const challenge = page.dataset.challenge;\n      if ((mode === 'activate' || mode === 'password') && (fresh.length < 12 || fresh !== repeat)) {\n        stop(fresh.length < 12 ? 'Nové heslo musí mít alespoň 12 znaků.' : 'Obě nová hesla se musí shodovat.');\n        return;\n      }\n      submit.disabled = true;\n      progress.textContent = mode === 'activate' ? 'Vytvářím tvoje úložiště na Google Disku…' : 'Ověřuji údaje…';\n      progress.hidden = false;\n      const runner = google.script.run.withFailureHandler(() => stop('Google požadavek nedokončil. Zkus to znovu.')).withSuccessHandler(response => {\n        if (!response?.ok) {\n          stop(response?.message || 'Přihlášení se nepodařilo.');\n          return;\n        }\n        form.reset();\n        form.hidden = true;\n        document.querySelector('#complete').hidden = false;\n        document.querySelector('#cancel').hidden = true;\n        if (frame) {\n          document.querySelector('#complete').textContent = 'Otevírám kuchařku…';\n          send({ type: 'done', code: response.data.code });\n          return;\n        }\n        const next = document.querySelector('#continue');\n        next.href = response.data.returnUrl;\n        next.hidden = false;\n        next.focus();\n      });\n      if (mode === 'activate') runner.activateCookbookFromPage(username, password, repeat, challenge, setupCode);\n      else if (mode === 'password') runner.changePasswordFromPage(username, password, fresh, repeat, challenge);\n      else if (mode === 'groq') runner.saveGroqFromPage(username, password, challenge, fields.get('key') || '', fields.get('model'), fields.has('remove'));\n      else runner.loginFromPage(username, password, challenge);\n    });\n  </script>\n</body>\n</html>\n";
+
+const OWNER_HTML_ = "<!doctype html>\n<html lang=\"cs\">\n<head>\n  <meta charset=\"utf-8\">\n  <base target=\"_top\">\n  <style>\n    *{box-sizing:border-box}body{margin:0;padding:8px 14px 14px;color:#21352b;font:16px/1.5 system-ui,sans-serif}\n    p{margin:0 0 12px;color:#486054}label{display:block;margin:11px 0 4px;font-weight:650}\n    input:not([type=checkbox]){width:100%;min-height:44px;padding:8px 10px;border:1px solid #b9c3b9;border-radius:7px;font:inherit}\n    button{min-height:44px;padding:9px 16px;border:0;border-radius:8px;background:#254637;color:white;cursor:pointer;font:650 16px system-ui}\n    button:disabled{opacity:.6;cursor:wait}button:focus-visible,input:focus-visible{outline:2px solid #8e3f2a;outline-offset:3px}\n    #status{margin-top:13px;font-size:.95rem}[hidden]{display:none!important}.site{overflow-wrap:anywhere;font-size:.88rem}\n  </style>\n</head>\n<body>\n  <p>Nastav jméno a heslo, kterými budeš otevírat svoji online kuchařku.</p>\n  <p class=\"site\"><strong><?= site ?></strong></p>\n  <form id=\"ownerForm\" data-ticket=\"<?= ticket ?>\">\n    <label for=\"name\">Přihlašovací jméno</label>\n    <input id=\"name\" name=\"name\" autocomplete=\"username\" maxlength=\"64\" required>\n    <label for=\"password\">Heslo</label>\n    <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"new-password\" minlength=\"12\" maxlength=\"256\" required>\n    <label for=\"repeat\">Heslo ještě jednou</label>\n    <input id=\"repeat\" name=\"repeat\" type=\"password\" autocomplete=\"new-password\" minlength=\"12\" maxlength=\"256\" required>\n    <label><input id=\"show\" type=\"checkbox\"> Ukázat heslo</label>\n    <p>Nejméně 12 znaků. Můžeš použít i krátkou větu.</p>\n    <button id=\"submit\" type=\"submit\">Uložit přihlášení</button>\n  </form>\n  <p id=\"status\" role=\"status\" aria-live=\"polite\"></p>\n  <button id=\"close\" type=\"button\" hidden>Hotovo</button>\n  <script>\n    const form = document.querySelector('#ownerForm');\n    const status = document.querySelector('#status');\n    const submit = document.querySelector('#submit');\n    const done = document.querySelector('#close');\n    document.querySelector('#show').addEventListener('change', event => {\n      const type = event.target.checked ? 'text' : 'password';\n      form.elements.password.type = type;\n      form.elements.repeat.type = type;\n    });\n    function report(message) {\n      status.textContent = message;\n      submit.disabled = false;\n    }\n    form.addEventListener('submit', event => {\n      event.preventDefault();\n      const { name, password, repeat } = Object.fromEntries(new FormData(form));\n      if (password !== repeat) {\n        report('Hesla se musí shodovat.');\n        return;\n      }\n      submit.disabled = true;\n      status.textContent = 'Připravuji přihlášení…';\n      google.script.run.withFailureHandler(() => report('Google přihlášení neuložil. Zkus to znovu.'))\n        .withSuccessHandler(response => {\n          if (!response?.ok) {\n            report(response?.message || 'Přihlášení se nepodařilo uložit.');\n            return;\n          }\n          form.reset();\n          form.hidden = true;\n          report('Přihlášení je uložené.');\n          done.hidden = false;\n          done.focus();\n        }).saveAccountFromSheet(name, password, repeat, form.dataset.ticket);\n    });\n    done.addEventListener('click', () => google.script.host.close());\n  </script>\n</body>\n</html>";
 
 const RELAY_HTML_ = "<!DOCTYPE html>\n<html lang=\"cs\">\n<head><meta charset=\"utf-8\"><title>Spojení s kuchařkou</title></head>\n<body data-origin=\"<?= origin ?>\" data-nonce=\"<?= nonce ?>\">\n<script>\n  const app='moje-kucharka-v1';\n  const {origin,nonce}=document.body.dataset;\n  const post=message=>window.top.postMessage({app,nonce,...message},origin);\n  addEventListener('message',event=>{\n    if(event.source!==window.top||event.origin!==origin) return;\n    const m=event.data;\n    if(m?.app!==app||m.nonce!==nonce||m.type!=='call'||!/^[a-f0-9]{20}$/.test(m.id||'')) return;\n    const respond=response=>post({type:'result',id:m.id,response});\n    google.script.run.withSuccessHandler(respond).withFailureHandler(()=>respond({ok:false,code:'SERVER',message:'Google přerušil zpracování požadavku. Zkus to znovu.'})).apiFromRelay(m.request);\n  });\n  post({type:'ready'});\n</script>\n</body>\n</html>\n";
 

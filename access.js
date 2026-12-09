@@ -50,23 +50,24 @@
       title = 'Otevřít kuchařku z odkazu';
       body = `<p>Vlož odkaz, který sis zkopíroval z nastavení své kuchařky.</p>${linkForm({ hint: online })}`;
     } else if (mode === 'online') {
-      title = 'Přihlásit se do kuchařky';
-      body = `<p>V dalším kroku zadej jméno a heslo k online kuchařce.</p>
-        ${action('entry-online-login','Přejít k přihlášení')}
-        ${action('entry-link','Použít jiný odkaz','plain')}`;
+      title = 'Přihlášení do kuchařky';
+      body = `<p>Zadej své přihlašovací jméno a heslo.</p>
+        <div class="credentials-host" id="onlineCredentials"><p class="hint" role="status">Načítám přihlášení…</p></div>
+        ${action('entry-local-menu','Místní profily a ukázka','plain')}`;
     } else if (mode === 'login') {
-      title = 'Vyber svoji kuchařku';
-      body = `<div class="account-list">${accountList(profiles)}</div>
-        ${online ? action('entry-online-login','Přihlásit se do online kuchařky','secondary') : action('entry-link','Otevřít kuchařku z odkazu','secondary')}`;
+      title = profiles.length ? 'Vyber svoji kuchařku' : 'Přihlášení';
+      body = profiles.length ? `<div class="account-list">${accountList(profiles)}</div>`
+        : '<p>Online přihlášení zpřístupní vlastník po propojení kuchařky s Google tabulkou.</p>' + action('entry-create', 'Vytvořit vlastní kuchařku');
+      if (online) body += action('entry-open-online','Přihlásit se do online kuchařky','secondary');
     } else {
       title = 'Moje kuchařka';
       body = `<p>Ulož si oblíbené recepty, přepočítej suroviny a vař krok po kroku.</p>
         <div class="entry-actions">
         ${profiles.length ? action('entry-login','Přihlásit se') + action('entry-create','Vytvořit další kuchařku','secondary')
-          : action('entry-create','Vytvořit vlastní kuchařku') + action(online ? 'entry-online-login' : 'entry-link', online ? 'Přihlásit se' : 'Přihlásit se přes odkaz','secondary')}
+          : action('entry-create','Vytvořit vlastní kuchařku') + action(online ? 'entry-open-online' : 'entry-login', 'Přihlásit se','secondary')}
         ${action('entry-demo','Prohlédnout ukázku','plain')}</div>`;
     }
-    const back = mode === 'start' ? '' : `<div class="entry-back">${B(mode === 'unlock' ? 'entry-login' : 'entry-start','‹ Zpět','plain')}</div>`;
+    const back = mode === 'start' || mode === 'online' ? '' : `<div class="entry-back">${B(mode === 'unlock' ? 'entry-login' : 'entry-start','‹ Zpět','plain')}</div>`;
     return `<article class="entry-card">
       <div class="entry-content">${back}
         <h1 id="entryTitle" tabindex="-1">${title}</h1>
@@ -139,8 +140,8 @@
   }
 
   function share(link) {
-    return V.dialog('Otevřít kuchařku na dalším zařízení', `<p>Otevři tento odkaz v druhém počítači nebo telefonu a přihlas se stejně jako tady.</p>
-      <label class="field access-field">Připojovací odkaz<input id="shareUrl" value="${E(link)}" readonly></label>
+    return V.dialog('Otevřít kuchařku na dalším zařízení', `<p>Otevři kuchařku na druhém zařízení a použij stejné jméno a heslo.</p>
+      <label class="field access-field">Adresa kuchařky<input id="shareUrl" value="${E(link)}" readonly></label>
       <div class="actions">${action('copy-link','Zkopírovat odkaz')}</div>${reply('dialogStatus')}`);
   }
 
