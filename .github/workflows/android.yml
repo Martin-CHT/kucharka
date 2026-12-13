@@ -1,0 +1,62 @@
+name: Kuchařka pro Android
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, android-kucharka]
+    paths:
+      - 'android/**'
+      - '*.js'
+      - 'styles.css'
+      - 'index.html'
+      - 'assets/**'
+      - 'gas/Kucharka.gs'
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Příprava Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Testy synchronizace a přihlášení
+        run: node --test android/tests/*.test.cjs
+      - name: Sestavení aplikace
+        run: gradle -p android --no-daemon :app:assembleRelease
+      - name: Podepsat APK
+        env:
+          STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          key="$RUNNER_TEMP/kucharka.p12"
+          trap 'rm -f "$key"' EXIT
+          if [ -n "$STORE" ]; then
+            printf '%s' "$STORE" | base64 --decode > "$key"
+          else
+            echo "::warning::Jednorázový podpis pro zkoušku. Pro trvalé aktualizace nastav podpisový klíč."
+            export PASS="$(openssl rand -hex 32)"
+            keytool -genkeypair -storetype PKCS12 -keystore "$key" -storepass:env PASS -alias kucharka -keyalg RSA -keysize 3072 -dname "CN=Kucharka Android test" -validity 10000
+          fi
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:PASS --out Kucharka.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$tools/apksigner" verify --verbose --print-certs Kucharka.apk
+          sha256sum Kucharka.apk > Kucharka.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kucharka-Android
+          path: |
+            Kucharka.apk
+            Kucharka.apk.sha256
+          if-no-files-found: error
