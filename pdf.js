@@ -211,7 +211,8 @@
       doc.text(String(page), pageWidth - right, 286, { align: 'right' });
     }
     const file = (M.normalized(book.title).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'kucharka') + '.pdf';
-    doc.save(file);
+    if (window.CookDevice) await window.CookDevice.saveFile(doc.output('blob'), file);
+    else doc.save(file);
     return { missing: misses };
   }
 

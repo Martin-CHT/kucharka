@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application' version '8.10.1'
+}
+
+def webDir = layout.buildDirectory.dir('generated/cookbook')
+def bundleCookbook = tasks.register('bundleCookbook', Sync) {
+    into webDir
+    from(rootProject.file('..')) {
+        include 'access.js', 'app.js', 'config.js', 'credentials.js', 'model.js',
+                'pdf.js', 'profiles.js', 'styles.css', 'sync.js', 'views.js', 'assets/**', 'gas/Kucharka.gs'
+    }
+    from(rootProject.file('..')) {
+        include 'index.html'
+        filter { String line ->
+            line.replace('</head>', '<link rel="stylesheet" href="phone.css"></head>')
+                .replace('<script defer src="app.js', '<script defer src="device.js"></script><script defer src="offline.js"></script><script defer src="phone.js"></script><script defer src="app.js')
+        }
+        filteringCharset = 'UTF-8'
+    }
+    from(rootProject.file('web'))
+}
+android {
+    namespace 'cz.martincht.kucharka'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'cz.martincht.kucharka'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+    sourceSets.main.assets.srcDir(webDir)
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+tasks.named('preBuild').configure { dependsOn(bundleCookbook) }
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.13.0'
+}

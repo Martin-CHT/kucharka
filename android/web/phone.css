@@ -1,0 +1,89 @@
+:root { --deep:#194737; --green:#245541; --muted:#57695e; --brick:#a0442a; }
+* { -webkit-tap-highlight-color:transparent; }
+body { overscroll-behavior-y:contain; }
+button,.check-row,.large-check { touch-action:manipulation; }
+button svg { flex:none; }
+.button { white-space:normal; }
+.workspace { padding-bottom:102px; }
+.topbar { min-height:56px; gap:4px; }
+.topbar .button { min-height:42px; }
+.status { min-height:35px; }
+#main { padding-top:18px; }
+.page-heading { margin-bottom:15px; align-items:center; }
+.page-heading h1 { font-size:clamp(1.9rem,8vw,3rem); overflow-wrap:anywhere; }
+.page-heading p,.phone-count { margin-top:3px; font-size:.86rem; font-weight:580; color:var(--muted); }
+.page-heading button { flex:none; }
+.searchbar { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px; margin-bottom:12px; }
+.searchbar select { width:95px; min-width:0; font-size:.8rem; height:48px; padding:6px; background:var(--sheet); }
+.search-field input { font-size:.93rem; min-width:0; }
+#phoneTabs { position:fixed; z-index:6; bottom:0; left:0; right:0; display:grid; grid-template-columns:repeat(4,1fr);
+    gap:2px; padding:8px 8px 9px; background:var(--sheet); border-top:1px solid var(--line); box-shadow:0 -4px 20px #1d30280a; }
+#phoneTabs .button { padding:5px 2px; gap:3px; flex-direction:column; font-size:.75rem; min-height:51px; color:var(--muted); border-radius:14px; }
+#phoneTabs [aria-pressed=true] { background:#e4eddf; color:#184533; }
+.toast { bottom:83px; }
+.phone-banner { display:flex; background:#e4ecdf; border-radius:12px; color:#264e3e; padding:11px 13px;
+    width:100%; justify-content:flex-start; font-size:.9rem; text-align:left; margin-bottom:19px; }
+.phone-banner b { margin-left:auto; font-size:1.28rem; line-height:1; }
+.collection-heading { margin:22px 0 12px; gap:6px; }
+.collection-heading h2 { font-size:1.34rem; }
+.collection-heading p { font-size:.8rem; }
+.collection-heading select { font-size:.78rem; max-width:122px; }
+.recipe-card { position:relative; border-radius:15px; }
+.recipe-card .heart { position:absolute; right:6px; top:6px; height:41px; width:41px;
+    min-height:0; padding:0; border-radius:50%; color:var(--green); background:#fffef8ee; border:1px solid #18453318; }
+.heart[aria-pressed=true] svg,.favorite[aria-pressed=true] svg { color:var(--brick); fill:currentColor; }
+.phone-label { display:flex; align-items:center; gap:4px; font-weight:700; font-size:.74rem; margin-top:7px; color:#2d6549; }
+.phone-label svg { width:15px; height:15px; }
+.cloud-card .card-picture { background:#f0e5d7; color:#994127; display:grid; place-items:center; }
+.cloud-card .card-picture>svg { width:34px; height:34px; }
+.cloud-card .phone-label { color:var(--brick); }
+.card-meta { flex-direction:column; align-items:flex-start; }
+.card-meta span+span::before { content:none; }
+.card-picture .photo-placeholder { font-size:2.5rem; }
+.phone-tools { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin:0 0 16px; }
+.phone-tools .button { padding:8px 2px; flex-direction:column; gap:4px; font-size:.8rem; }
+.phone-tools [aria-pressed=true] { background:var(--fern); border-color:#a8b7a3; }
+.buy { margin-top:12px; width:100%; }
+#lastPull { white-space:pre-line; }
+.pin-list { max-height:34dvh; min-height:46px; overflow:auto; overscroll-behavior:contain; }
+.pin-list label { margin:0; padding:9px 5px; border-bottom:1px solid var(--line); line-height:1.35; overflow-wrap:anywhere; }
+.pin-list input { flex-shrink:0; }
+.pin-list small { display:block; font-size:.77rem; color:var(--muted); }
+.phone-add { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:end; }
+.basket-list { max-height:50dvh; overflow:auto; }
+.dialog-body { min-width:0; grid-template-columns:minmax(0,1fr); }
+.dialog-body .settings-section { grid-template-columns:minmax(0,1fr); }
+.entry-card { display:flex; flex-direction:column-reverse; }
+.entry-content { padding:19px 16px; gap:12px; grid-template-columns:minmax(0,1fr); }
+.entry-picture { display:block; height:clamp(80px,16vh,160px); }
+.entry-content h1 { font-size:2rem; }
+.entry-content>p { font-size:.96rem; }
+.online-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.online-actions .button { padding:10px 6px; }
+.entry-shell { padding:14px; max-width:580px; }
+.breadcrumb { flex-wrap:wrap; gap:5px; }
+.breadcrumb .button { font-size:.84rem; padding:7px; }
+@media (max-width:780px) {
+    .workspace { padding-inline:15px; }
+    .topbar .button { padding:7px 8px; }
+    .topbar .status { font-size:.73rem; }
+    .mobile-nav span { display:none; }
+    .detail-intro h1,.edit-title { font-size:2rem; }
+    .recipe-grid { gap:11px; }
+    .card-picture { height:clamp(100px,29vw,146px); }
+    .recipe-card h3 { font-size:1.14rem; }
+    .nav-open .sidebar { bottom:68px!important; }
+}
+@media (max-width:380px) {
+    .workspace { padding-inline:10px; }
+    .topbar .button { font-size:.76rem; padding:6px; }
+    .topbar .status { font-size:.66rem; }
+    .toolbar { flex-wrap:nowrap; gap:1px; }
+    .phone-tools .button { font-size:.73rem; }
+    .breadcrumb { flex-wrap:wrap; }
+    .entry-content { padding-inline:12px; }
+    .phone-label { font-size:.7rem; }
+}
+@media (min-width:781px) {
+    #phoneTabs { left:50%; transform:translateX(-50%); right:auto; width:510px; border:1px solid var(--line); border-radius:20px 20px 0 0; }
+}

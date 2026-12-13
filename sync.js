@@ -334,6 +334,7 @@
       if (!batch.length || this.closed) return;
       this.setStatus('saving');
       const reply = await this.api.request('save', { entries: batch });
+      if (this.closed) return;
       if (!Array.isArray(reply) || reply.length !== batch.length) throw new Error('Chybí potvrzení zápisu z Google tabulky.');
       await this.update(data => {
         for (const result of reply) {
@@ -370,7 +371,8 @@
     }
 
     async sync() {
-      if (this.running || this.closed || this.authExpired) return;
+      if (this.closed || this.authExpired) return;
+      if (this.running) { this.rerun = true; return; }
       this.running = true;
       try {
         if (!navigator.onLine) { this.setStatus('offline'); return; }
@@ -394,6 +396,10 @@
         }
       } finally {
         this.running = false;
+        if (this.rerun) {
+          this.rerun = false;
+          this.schedule(0);
+        }
       }
     }
 

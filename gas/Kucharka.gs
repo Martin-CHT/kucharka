@@ -333,7 +333,7 @@ function activateCookbookFromPage(rawName, password, repeat, challenge, setupCod
 
 function revokeSessions_(props, id = 'legacy') {
   for (const [name, raw] of Object.entries(props.getProperties())) {
-    if (!/^(session:|grant:)/.test(name)) continue;
+    if (!/^(session:|grant:|device:)/.test(name)) continue;
     const entity = JSON.parse(raw);
     if ((entity.user?.id || entity.id || 'legacy') === id) props.deleteProperty(name);
   }
@@ -363,12 +363,17 @@ function dispatch_(request) {
   if (request.action === 'ping') {
     const needsSetup = needsSetup_();
     const info = needsSetup ? siteConfig_() : config_();
-    return { service: APP_, site: info.site, limit: MEDIA_LIMIT_, needsSetup, passwordChange: true, authFrame: true, registration: !needsSetup };
+    return { service: APP_, site: info.site, limit: MEDIA_LIMIT_, needsSetup, passwordChange: true, authFrame: true, registration: !needsSetup, mobile: 1 };
   }
   if (request.action === 'exchange') return exchange_(request);
+  if (request.action === 'resume') return resumeDevice_(request.device);
+  if (request.action === 'forget-device') return forgetDevice_(request.device);
   const user = authorize_(request.token);
   switch (request.action) {
-    case 'load': return readRecords_(user);
+    case 'load': {
+      const records = readRecords_(user);
+      return request.mobile ? mobileRecords_(records, request.mobile) : records;
+    }
     case 'save': return writeRecords_(request.entries, user);
     case 'settings': return {
       groq: Boolean(PropertiesService.getScriptProperties().getProperty(accountProperty_('GROQ_KEY', user))),
@@ -501,12 +506,82 @@ function exchange_(request) {
     const current = accounts_(tab_(config_().auth, AUTH_TAB_)).find(row => row.id === id);
     if (!current || !equal_(grant.user.version, digest_(current.hash))) fail_('AUTH', 'Přístupové údaje se změnily. Přihlas se znovu.');
     prune_(props, id);
-    const token = random_();
-    const expires = Date.now() + SESSION_LENGTH_;
-    props.setProperty('session:' + digest_(token), JSON.stringify({ id, expires }));
     props.deleteProperty(key);
-    return { token, expires, display: grant.user.display, accountId: id };
+    const device = request.rememberDevice === true ? registerDevice_(props, id, grant.user.version) : '';
+    return { ...newSession_(props, id, device), display: grant.user.display, ...(device ? { device } : {}) };
   });
+}
+
+// Dlouhodobý klíč zařízení slouží pouze k obnově. Běžné požadavky dál používají 12h relaci.
+function newSession_(props, id, device) {
+  const token = random_();
+  const expires = Date.now() + SESSION_LENGTH_;
+  const session = { id, expires };
+  if (device) session.deviceKey = 'device:' + digest_(device);
+  props.setProperty('session:' + digest_(token), JSON.stringify(session));
+  return { token, expires, accountId: id };
+}
+
+function dropDevice_(props, key) {
+  props.deleteProperty(key);
+  for (const [name, raw] of Object.entries(props.getProperties())) {
+    if (name.startsWith('session:') && JSON.parse(raw).deviceKey === key) props.deleteProperty(name);
+  }
+}
+
+function registerDevice_(props, id, version) {
+  const devices = Object.entries(props.getProperties())
+    .filter(([name]) => name.startsWith('device:'))
+    .map(([name, raw]) => [name, JSON.parse(raw)])
+    .filter(([, device]) => device.id === id)
+    .sort((a, b) => a[1].used - b[1].used);
+  while (devices.length >= 12) dropDevice_(props, devices.shift()[0]);
+  const device = random_();
+  props.setProperty('device:' + digest_(device), JSON.stringify({ id, version, used: Date.now() }));
+  return device;
+}
+
+function forgetDevice_(device) {
+  if (!/^[a-f0-9]{64}$/.test(device || '')) fail_('AUTH', 'Neplatný klíč zařízení.');
+  return lock_(() => {
+    const props = props_(), key = 'device:' + digest_(device);
+    if (props.getProperty(key)) dropDevice_(props, key);
+    return true;
+  });
+}
+
+function resumeDevice_(device) {
+  if (!/^[a-f0-9]{64}$/.test(device || '')) fail_('AUTH', 'Přihlas se znovu.');
+  return lock_(() => {
+    const props = props_(), key = 'device:' + digest_(device);
+    const saved = JSON.parse(props.getProperty(key) || 'null');
+    if (!saved || !validAccount_(saved.id)) fail_('AUTH', 'Přístup telefonu byl zrušen.');
+    const current = accounts_(tab_(config_().auth, AUTH_TAB_)).find(row => row.id === saved.id);
+    if (!current || !equal_(saved.version, digest_(current.hash))) {
+      dropDevice_(props, key);
+      fail_('AUTH', 'Přístupové údaje se změnily. Přihlas se znovu.');
+    }
+    prune_(props, saved.id);
+    props.setProperty(key, JSON.stringify({ ...saved, used: Date.now() }));
+    return newSession_(props, saved.id, device);
+  });
+}
+
+// V režimu výběru se mimo stažené recepty posílá pouze rejstřík pro vyhledávání.
+function mobileRecords_(records, filter) {
+  if (filter.only) {
+    return records.filter(row => row.key === 'r:' + filter.only || row.key === 'c:' + filter.only);
+  }
+  if (filter.all === true) return records;
+  const ids = new Set(Array.isArray(filter.ids) ? filter.ids : []);
+  return records.filter(row => !row.key.startsWith('c:') || ids.has(row.key.slice(2)))
+    .map(row => {
+      if (!row.key.startsWith('r:') || ids.has(row.key.slice(2)) || !row.value) return row;
+      const { id, title, servings, prep, cook, total, updated, category, tags, ingredients } = row.value;
+      const names = Array.isArray(ingredients) ? ingredients.map(i => ({ name: i?.name, phrase: i?.phrase })) : [];
+      return { key: row.key, rev: row.rev, summary: true,
+        value: { id, title, servings, prep, cook, total, updated, category, tags, ingredients: names } };
+    });
 }
 
 function prune_(store, id) {

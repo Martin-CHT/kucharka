@@ -70,15 +70,19 @@
     return record.profiles || [];
   }
 
+  let active;
   function remember(id, raw) {
+    if (window.CookDevice) { active = { id, raw }; return; }
     sessionStorage.setItem(activeKey, JSON.stringify({ id, raw }));
   }
 
   function remembered() {
+    if (window.CookDevice) return active;
     try { return JSON.parse(sessionStorage.getItem(activeKey) || 'null'); } catch { return null; }
   }
 
   function forget() {
+    active = null;
     sessionStorage.removeItem(activeKey);
   }
 
@@ -173,5 +177,5 @@
     return async (bookScope, update) => securedLedger(bookScope, await key, update);
   }
 
-  window.CookProfiles = { rows, create, signIn, changePassword, link, remembered, forget, scope, reader };
+  window.CookProfiles = { rows, create, signIn, changePassword, link, remember, remembered, forget, scope, reader };
 })();

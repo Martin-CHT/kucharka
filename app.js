@@ -4,6 +4,7 @@
   const P = window.CookProfiles, A = window.CookAccess, C = window.CookCredentials;
   const $ = (selector, root = document) => root.querySelector(selector);
   const all = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const D = window.CookDevice, phone = window.CookPhone;
   const configKey = 'moje-kucharka.config.v1';
   const sessionKey = 'moje-kucharka.session.v1';
   const grantKey = 'moje-kucharka.grant.v1';
@@ -68,6 +69,7 @@
   function filtered(recipes, book) {
     const words = M.normalized(state.filter.query).split(/[\s,;]+/).filter(Boolean);
     const selection = recipes.filter(recipe => {
+      if (phone && !phone.matches(recipe)) return false;
       if (!M.inCategory(book.categories, recipe.category, state.filter.category) || (state.filter.tag && !recipe.tags.includes(state.filter.tag))) return false;
       const title = M.normalized(M.titleOf(recipe));
       const ingredients = M.normalized(recipe.ingredients.map(item => item.name + ' ' + item.phrase).join('\n'));
@@ -86,6 +88,7 @@
     node.className = 'status ' + type;
     node.title = store?.detail || 'Stav ukládání a připojení';
     $('#syncText').textContent = labels[type] || type;
+    phone?.status();
     if (state.dialog === 'sync') openStatus();
   }
 
@@ -102,6 +105,7 @@
     const settings = book();
     const items = recipes();
     node.innerHTML = V.collection(settings, state.filter, items, filtered(items, settings), Boolean(state.api));
+    phone?.collection(node);
     hydratePhotos(node);
     if ($('.page-heading h1')) $('.page-heading h1').textContent = settings.title;
   }
@@ -132,6 +136,7 @@
     } else if (state.editor) {
       main.innerHTML = V.editor(settings, state.editor);
     }
+    phone?.page();
     if (focus) main.focus({ preventScroll: true });
   }
 
@@ -141,6 +146,7 @@
   }
 
   function clearBook() {
+    phone?.reset();
     state.store?.close();
     state.api?.closeRelay();
     for (const url of state.objectUrls) URL.revokeObjectURL(url);
@@ -165,7 +171,9 @@
     state.vault = raw;
     state.filter = defaultFilter();
     const scope = api ? 'google:' + api.url + (api.accountId === 'legacy' ? '' : ':' + api.accountId) : raw ? P.scope(profile.id) : 'ukazka:v2';
-    const store = new S.Store(scope, api, raw ? P.reader(raw) : S.ledger);
+    const StoreType = D && api ? window.CookOffline.OfflineStore : S.Store;
+    const store = new StoreType(scope, api, raw ? P.reader(raw) : S.ledger);
+    store.addEventListener('media', () => { if (state.store === store) phone?.status(); });
     state.store = store;
     store.addEventListener('change', () => { if (state.store === store) onStoreChange(); });
     store.addEventListener('status', () => { if (state.store === store) renderStatus(); });
@@ -331,6 +339,7 @@
       canChange: api ? Boolean(latest?.passwordChange && !expired) : Boolean(state.vault),
       groqText: groqText()
     }));
+    phone?.settings();
     if (api && !expired) {
       try {
         const setup = await api.request('settings');
@@ -422,7 +431,7 @@
         }
         const code = await C.open(url, params, host, { signal: controller.signal, display, setupCode });
         controller.signal.throwIfAborted();
-        const result = await api.request('exchange', { code, verifier });
+        const result = await api.request('exchange', { code, verifier, ...(D ? { rememberDevice: true } : {}) });
         controller.signal.throwIfAborted();
         if (pending.activated) localStorage.removeItem(setupKey);
         state.credentialController = null;
@@ -475,13 +484,20 @@
     const api = state.api, store = state.store;
     await store.writes;
     const pending = store.pending;
+    const device = state.session?.device;
+    if (D) {
+      store.close();
+      state.session = null;
+      await D.clear();
+    }
     sessionStorage.removeItem(sessionKey);
     P.forget();
     state.session = null;
     state.endpoint = api?.url || state.endpoint;
     await openEntry(state.configured || state.endpoint ? 'online' : 'start');
     if (api) {
-      api.request('logout').catch(() => {}).finally(() => api.closeRelay());
+      api.request(device ? 'forget-device' : 'logout', device ? { device } : {}).catch(() => {}).finally(() => api.closeRelay());
+      if (D) await store.purgeMedia().catch(() => {});
       if (!pending) {
         await S.ledger(store.scope, data => {
           for (const [key, item] of Object.entries(data.items)) if (!item.draft && !item.flight) delete data.items[key];
@@ -568,10 +584,11 @@
     const promise = new Promise((resolve, reject) => {
       state.mediaQueue.push(async () => {
         try {
-          const value = await api.request('media-read', { id }, 90000);
+          if (state.api !== api) throw new Error('Účet se změnil.');
+          const value = D ? await state.store.media(id) : await api.request('media-read', { id }, 90000);
           if (state.api !== api) throw new Error('Připojení se mezitím změnilo.');
-          if (!M.mediaKind(value.mime)) throw new Error('Tento typ souboru zde nelze přehrát.');
-          const url = URL.createObjectURL(S.blob(value));
+          if (!M.mediaKind(D ? value.type : value.mime)) throw new Error('Tento typ souboru zde nelze přehrát.');
+          const url = URL.createObjectURL(D ? value : S.blob(value));
           state.objectUrls.add(url);
           resolve(url);
         } catch (error) {
@@ -721,6 +738,7 @@
     const fields = new FormData(form);
     const allRecipes = recipes(), settings = book();
     const selection = fields.get('scope') === 'recipe' ? [current()].filter(Boolean) : fields.get('scope') === 'filtered' ? filtered(allRecipes, settings) : allRecipes;
+    phone?.requireLocal(selection);
     if (!selection.length) throw new Error('Vybraný rozsah neobsahuje žádné recepty.');
     const submit = $('button[type="submit"]', form);
     submit.disabled = true;
@@ -837,7 +855,8 @@
     toast(count ? 'Recepty byly přidány do fronty pro Google Disk.' : 'V tomto zařízení už nejsou další recepty k přenosu.');
   }
 
-  function backupBook() {
+  async function backupBook() {
+    phone?.requireLocal(recipes());
     const source = state.store.data.items;
     const records = {};
     for (const key of Object.keys(source)) {
@@ -845,6 +864,11 @@
       if (value) records[key] = { value };
     }
     const blob = new Blob([JSON.stringify({ format: 'moje-kucharka-zaloha-v1', records }, null, 2)], { type: 'application/json' });
+    if (D) {
+      await D.saveFile(blob, 'Zaloha_kucharky_' + new Date().toISOString().slice(0, 10) + '.json');
+      status('Záloha je uložená.');
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -992,6 +1016,7 @@
     if (action.startsWith('entry-')) return entryAction(action, id);
     if (action === 'password-toggle') return togglePassword(button);
     if (!state.store) return;
+    if (phone && action.startsWith('phone-')) return phone.action(action.slice(6), id, button);
     if (builderActions.has(action)) return build(action, id);
     switch (action) {
       case 'home': goLibrary(true); break;
@@ -1000,7 +1025,17 @@
         state.filter.category = action === 'filter-category' ? id : '';
         state.filter.tag = action === 'filter-tag' ? id : '';
         goLibrary(); break;
-      case 'open': goRecipe(id); break;
+      case 'open': {
+        const store = state.store;
+        if (store.download && !store.isLocal(id)) {
+          button.disabled = true;
+          toast('Stahuji recept…');
+          try { await store.download(id); }
+          finally { button.disabled = false; $('#toast').hidden = true; }
+        }
+        if (state.store === store) goRecipe(id);
+        break;
+      }
       case 'edit': goRecipe(state.id, true); break;
       case 'view': goRecipe(state.id); break;
       case 'new': await newRecipe(); break;
@@ -1012,7 +1047,7 @@
       case 'cloud-relogin': await securePage('auth'); break;
       case 'cloud-password': await securePage('password'); break;
       case 'local-password': showDialog('local-password', A.changePassword()); break;
-      case 'backup': backupBook(); break;
+      case 'backup': await backupBook(); break;
       case 'restore': openRestore(); break;
       case 'groq-settings': await securePage('groq'); break;
       case 'logout': await leave(); break;
@@ -1217,6 +1252,7 @@
       sessionStorage.removeItem(linkKey);
       state.suggested = '';
       state.session = null;
+      if (D) await D.persist({ local: { id: access.profile.id, raw: access.raw } });
       await useStore(null, access.profile, access.raw);
       toast('Kuchařka je otevřená.');
     } finally {
@@ -1235,7 +1271,10 @@
     session.profile = profile.id;
     sessionStorage.removeItem(linkKey);
     state.suggested = '';
-    sessionStorage.setItem(sessionKey, JSON.stringify(session));
+    if (D) {
+      D.attach(api, session, () => state.session === session);
+      await D.persist({ session });
+    } else sessionStorage.setItem(sessionKey, JSON.stringify(session));
     localStorage.setItem(configKey, JSON.stringify({ endpoint: session.url }));
     closeDialog();
     await useStore(api, profile);
@@ -1252,6 +1291,17 @@
   }
 
   async function start() {
+    let device = {}, vaultProblem = '';
+    if (D) {
+      phone.init({ state, book, recipes, current, showDialog, closeDialog, toast, fail, goLibrary, goRecipe,
+        renderCollection, toggleNav, openSettings, openEntry, openStatus });
+      try {
+        device = await D.restore();
+        if (device.local) P.remember(device.local.id, device.local.raw);
+      } catch {
+        vaultProblem = 'Android nemohl obnovit uložené přihlášení. Přihlas se znovu.';
+      }
+    }
     const pref = readStorage(localStorage, configKey);
     state.configured = location.protocol === 'file:' ? '' : S.endpoint(window.COOKBOOK_CONFIG?.endpoint || '');
     state.endpoint = state.configured || S.endpoint(pref?.endpoint || '');
@@ -1259,14 +1309,14 @@
     const remembered = P.remembered();
     state.legacy = (await S.ledger(localScope)).initialized;
     state.profiles = await P.rows();
-    let session = readStorage(sessionStorage, sessionKey);
+    let session = D ? device.session : readStorage(sessionStorage, sessionKey);
     const hash = new URLSearchParams(location.hash.slice(1));
     const grant = hash.get('auth');
     const incomingLink = S.endpoint(hash.get('kucharka') || '');
     if (incomingLink) sessionStorage.setItem(linkKey, incomingLink);
     state.suggested = state.configured || incomingLink || S.endpoint(sessionStorage.getItem(linkKey) || '');
     if (grant || incomingLink) history.replaceState(null, '', location.pathname + location.search);
-    let problem, connected;
+    let problem = vaultProblem, connected;
     if (grant) {
       try {
         if (!S.endpoint(pending?.url || '') || !/^[a-f0-9]{64}$/.test(grant)) throw new Error('Přihlášení otevři ze stejné karty kuchařky.');
@@ -1280,7 +1330,7 @@
       } catch (error) { problem = error.message; }
       sessionStorage.removeItem(grantKey);
     }
-    if (S.endpoint(session?.url || '') && session.expires > Date.now() && session.token && (connected || !state.suggested || session.url === state.suggested)) {
+    if (S.endpoint(session?.url || '') && (D || session.expires > Date.now()) && session.token && (connected || D || !state.suggested || session.url === state.suggested)) {
       await installSession(session, connected, remembered);
     } else {
       sessionStorage.removeItem(sessionKey);
