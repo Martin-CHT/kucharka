@@ -37,6 +37,20 @@ jobs:
         run: node --test android/tests/*.test.cjs
       - name: Sestavení aplikace
         run: gradle -p android --no-daemon :app:assembleRelease
+      - name: Připravit nepodepsané APK pro soukromý klíč vlastníka
+        run: |
+          mkdir -p local-signing
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk local-signing/
+          cp android/signing/Sign.java local-signing/
+          cp "$HOME"/.gradle/caches/modules-2/files-2.1/com.android.tools.build/apksig/8.10.1/*/apksig-8.10.1.jar local-signing/apksig.jar
+          cp /usr/share/common-licenses/Apache-2.0 local-signing/LICENSE-apksig.txt
+          sha256sum local-signing/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kucharka-pro-vlastni-podpis
+          path: local-signing/
+          retention-days: 7
+          if-no-files-found: error
       - name: Podepsat APK
         env:
           STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

@@ -79,6 +79,10 @@
       stamp ? 'Poslední synchronizace ' + stamp : 'Čekám na první synchronizaci.',
       store.pending ? 'Čeká na odeslání · ' + store.pending : '', store.mediaStatus || ''
     ].filter(Boolean).join('\n');
+    if (store.authExpired && state.session?.device && !store.forgetting) {
+      store.forgetting = true;
+      D.clear().catch(app.fail);
+    }
     if ($('#phoneTabs')) for (const node of document.querySelectorAll('[data-tab]')) {
       node.setAttribute('aria-pressed', String(node.dataset.tab === tab()));
     }
@@ -88,7 +92,7 @@
     const section = $('#dialog .settings-section:nth-of-type(3)');
     if (!section) return;
     const saved = state.session?.device;
-    const text = state.api ? (saved ? 'Přihlášení na tomto telefonu se obnovuje automaticky.' :
+    const text = state.store.authExpired ? 'Pro obnovení synchronizace se přihlas znovu.' : state.api ? (saved ? 'Přihlášení na tomto telefonu se obnovuje automaticky.' :
       'Starší Google Apps Script vydává přístup na 12 hodin. Po aktualizaci skriptu se přihlas znovu.') :
       'Recepty jsou uložené v tomto telefonu.';
     section.querySelector('p').textContent = text;
@@ -99,13 +103,16 @@
 
   function collection(node) {
     node.querySelector('.hero')?.remove();
+    $('#query').placeholder = 'Hledat recept nebo surovinu';
+    const options = $('#searchMode').options;
+    ['Vše', 'Názvy', 'Suroviny'].forEach((label, index) => { options[index].textContent = label; });
     const subtitle = $('.page-heading p');
     subtitle.className = 'phone-count';
     if (tab() === 'favorites' || tab() === 'downloads') {
       node.querySelector('.collection-heading h2').textContent = tab() === 'favorites' ? 'Oblíbené' : 'Stažené';
     }
     if (state.api && (tab() === 'downloads' || (tab() === 'library' && !state.filter.query))) {
-      const caption = state.store.selection.all ? 'Stahují se i nové recepty' : 'Stahovat vybrané nebo vše';
+      const caption = state.store.selection.all ? 'Spravovat stažené recepty' : 'Stáhnout vybrané nebo vše';
       node.insertAdjacentHTML('afterbegin', button('manage', icon('downloads') +
         `<span>${caption}</span><b aria-hidden="true">›</b>`, 'phone-banner'));
     }
@@ -250,7 +257,7 @@
         if (state.mode !== 'library') app.goLibrary(true);
         await state.store.select(all, ids, videos);
         app.closeDialog();
-        app.toast(navigator.onLine ? 'Výběr uložen. Sleduj stav stahování nahoře.' : 'Výběr uložen. Stahování začne po připojení.');
+        app.toast(navigator.onLine ? 'Výběr uložen.' : 'Výběr uložen. Stahování začne po připojení.');
         return;
       }
       case 'star':

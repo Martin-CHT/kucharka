@@ -14,7 +14,7 @@ button svg { flex:none; }
 .page-heading p,.phone-count { margin-top:3px; font-size:.86rem; font-weight:580; color:var(--muted); }
 .page-heading button { flex:none; }
 .searchbar { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px; margin-bottom:12px; }
-.searchbar select { width:95px; min-width:0; font-size:.8rem; height:48px; padding:6px; background:var(--sheet); }
+.searchbar select { width:92px; min-width:0; font-size:.8rem; height:48px; padding:6px; background:var(--sheet); }
 .search-field input { font-size:.93rem; min-width:0; }
 #phoneTabs { position:fixed; z-index:6; bottom:0; left:0; right:0; display:grid; grid-template-columns:repeat(4,1fr);
     gap:2px; padding:8px 8px 9px; background:var(--sheet); border-top:1px solid var(--line); box-shadow:0 -4px 20px #1d30280a; }
@@ -87,3 +87,7 @@ button svg { flex:none; }
 @media (min-width:781px) {
     #phoneTabs { left:50%; transform:translateX(-50%); right:auto; width:510px; border:1px solid var(--line); border-radius:20px 20px 0 0; }
 }
+
+@media (hover:none) { .recipe-link:hover h3 { text-decoration:none; } }
+@media (max-width:380px) { .search-field input { font-size:.81rem; } }
+#minutes { width:100%; }

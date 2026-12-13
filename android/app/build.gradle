@@ -24,6 +24,7 @@ android {
     compileSdk 36
     defaultConfig {
         applicationId 'cz.martincht.kucharka'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         minSdk 26
         targetSdk 36
         versionCode 1
@@ -39,4 +40,6 @@ tasks.named('preBuild').configure { dependsOn(bundleCookbook) }
 
 dependencies {
     implementation 'androidx.webkit:webkit:1.13.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
 }
