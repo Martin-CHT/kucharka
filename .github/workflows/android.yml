@@ -5,6 +5,7 @@ on:
     branches: [main, android-kucharka]
     paths:
       - 'android/**'
+      - '.github/workflows/android.yml'
       - '*.js'
       - 'styles.css'
       - 'index.html'
@@ -29,7 +30,9 @@ jobs:
         with:
           gradle-version: '8.11.1'
       - name: Příprava Android SDK
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
       - name: Testy synchronizace a přihlášení
         run: node --test android/tests/*.test.cjs
       - name: Sestavení aplikace
